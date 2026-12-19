@@ -69,10 +69,12 @@ fetch "$URL" "${TMP}/${IPK}" || die "download failed: $URL"
 # Pin the artifact to the published checksum before installing it.
 SUM_URL="${BASE}/SHA256SUMS"
 if command -v sha256sum >/dev/null 2>&1 && fetch "$SUM_URL" "${TMP}/SHA256SUMS"; then
-    if (cd "${TMP}" && grep -F "${IPK}" SHA256SUMS | sha256sum -c - >/dev/null 2>&1); then
+    expected=$(grep -F "${IPK}" "${TMP}/SHA256SUMS" | awk '{print $1}')
+    actual=$(sha256sum "${TMP}/${IPK}" | awk '{print $1}')
+    if [ -n "$expected" ] && [ "$expected" = "$actual" ]; then
         log "SHA256 verified for ${IPK}"
     else
-        die "SHA256 verification failed for ${IPK} (does not match SHA256SUMS)"
+        die "SHA256 verification failed for ${IPK} (expected '${expected:-missing}', got '${actual}')"
     fi
 else
     warn "sha256sum unavailable or SHA256SUMS not reachable; skipping integrity check"
