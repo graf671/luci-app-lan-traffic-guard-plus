@@ -75,6 +75,8 @@ var CSS =
 	'}' +
 	'@media(max-width:600px){' +
 	'#lan-guard-table .td.lan-guard-rate-cell{min-width:0;flex-basis:100%}' +
+	'#lan-guard-table td.cbi-section-actions{transform:none;padding:0 .7em .7em;white-space:normal}' +
+	'#lan-guard-table td.cbi-section-actions .cbi-button{margin:.25em .5em .25em 0}' +
 	'}';
 
 function formatRate(rate) {
