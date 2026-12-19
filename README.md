@@ -41,10 +41,6 @@ LuCI-модуль для OpenWrt (23.05 / 24.10 / 25.x): блокировка и
 Страница показывает клиентов, состояние блокировки, счётчик отброшенных пакетов
 и лимит скорости в одной таблице.
 
-<p>
-  <img src="assets/lan-device-guard-focus.png" alt="Таблица устройств LAN" width="49%">
-  <img src="assets/lan-device-guard.png" alt="Состояние LAN Traffic Guard в LuCI" width="49%">
-</p>
 
 ## UI-пример
 
