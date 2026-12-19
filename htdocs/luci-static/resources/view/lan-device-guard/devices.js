@@ -59,7 +59,7 @@ var CSS =
 	'.lan-guard-stat span{display:block;margin-top:.2em;opacity:.75;font-size:.85em}' +
 	'#lan-guard-table{width:100%;table-layout:auto}' +
 	'#lan-guard-table .lan-guard-num{text-align:center}' +
-	'#lan-guard-table .td.lan-guard-rate-cell{min-width:16em}' +
+	'#lan-guard-table .td.lan-guard-rate-cell{min-width:13em}' +
 	'#lan-guard-table .td.lan-guard-rate-cell{padding-right:0}' +
 	'#lan-guard-table td.cbi-section-actions{padding-left:0;position:relative;z-index:1}' +
 	'#lan-guard-table td.cbi-section-actions{white-space:nowrap}' +
@@ -70,8 +70,9 @@ var CSS =
 	'@media(max-width:900px){' +
 	'.lan-guard-dashboard{grid-template-columns:repeat(2,minmax(8em,1fr))}' +
 	'#lan-guard-table .td.lan-guard-rate-cell{min-width:13em}' +
-	'.lan-guard-rate{flex-wrap:wrap}' +
+	'.lan-guard-rate{display:flex;flex-wrap:wrap}' +
 	'.lan-guard-rate select{flex:1 1 100%}' +
+	'.lan-guard-rate .cbi-button{flex:0 1 auto}' +
 	'}' +
 	'@media(max-width:600px){' +
 	'#lan-guard-table .td.lan-guard-rate-cell{min-width:0;flex-basis:100%}' +

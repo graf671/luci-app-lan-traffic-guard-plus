@@ -1,1 +1,14 @@
-install.sh text eol=lf
+# Enforce LF line endings for every text file in the repository so a Windows
+# checkout never injects CRLF into runtime files shipped inside the IPK (a
+# `#!/bin/sh\r` shebang makes the kernel report the script as "not found").
+* text=auto eol=lf
+
+# Known-binary files must never be line-ending normalized.
+*.ipk binary
+*.lmo binary
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.gif binary
+*.tflite binary
+*.binarypb binary

@@ -114,16 +114,11 @@ log "Installing ${IPK}"
 if [ "$PM" = apk ]; then
     if apk add --allow-untrusted "${TMP}/${IPK}" 2>/dev/null; then
         :
-    elif command -v ar >/dev/null 2>&1; then
-        PKG_TMP="${TMP}/lan-traffic-guard-ipk"
-        rm -rf "$PKG_TMP"
-        mkdir -p "$PKG_TMP"
-        (cd "$PKG_TMP" && ar x "${TMP}/${IPK}") || die "apk install failed and IPK extraction failed"
-        tar -xzf "$PKG_TMP/data.tar.gz" -C / || die "IPK data extraction failed"
-        tar -xzf "$PKG_TMP/control.tar.gz" -C "$PKG_TMP" 2>/dev/null || true
-        /etc/init.d/lan-device-guard enable 2>/dev/null || true
-        /etc/init.d/lan-device-guard start 2>/dev/null || true
     else
+        # apk cannot install an opkg-format .ipk. The package is a plain gzip'd
+        # tar (debian-binary / control.tar.gz / data.tar.gz), so it is extracted
+        # directly; `ar` is deliberately NOT used because this .ipk is not an ar
+        # archive. postinst (enable + start) is replayed manually below.
         PKG_TMP="${TMP}/lan-traffic-guard-ipk"
         rm -rf "$PKG_TMP"; mkdir -p "$PKG_TMP"
         tar -xzf "${TMP}/${IPK}" -C "$PKG_TMP" || die "IPK extraction failed"

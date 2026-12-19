@@ -173,6 +173,19 @@ exit 0
 """
 
 
+def _gzip(data):
+    """Gzip with a fixed mtime so the package is byte-identical on every build.
+
+    tarfile's ``w:gz`` mode stamps the current wall-clock time into the gzip
+    header, so a plain rebuild changes the SHA256 of the .ipk and breaks the
+    published checksum. Pinning mtime=0 makes the build reproducible.
+    """
+    out = io.BytesIO()
+    with gzip.GzipFile(fileobj=out, mode="wb", mtime=0) as gz:
+        gz.write(data)
+    return out.getvalue()
+
+
 def _targz(files, base=ROOT):
     """files: list of (src_abs_path, arcname, mode)"""
     # add explicit directory entries so opkg creates parent dirs
@@ -184,7 +197,7 @@ def _targz(files, base=ROOT):
             dirs[d] = 0o755
 
     buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w:gz", format=tarfile.GNU_FORMAT) as tf:
+    with tarfile.open(fileobj=buf, mode="w", format=tarfile.GNU_FORMAT) as tf:
         for d in sorted(dirs):
             info = tarfile.TarInfo(name=d)
             info.type = tarfile.DIRTYPE
@@ -197,11 +210,17 @@ def _targz(files, base=ROOT):
             info.mtime = 0
             with open(src, "rb") as f:
                 data = f.read()
-            if arc.endswith(('.sh', '.uc', '.js')):
+            # Normalize EVERY text file to LF inside the package, regardless of
+            # the host checkout's line endings. A Windows CRLF checkout must
+            # never leak `\r` into runtime files: a `#!/bin/sh\r` shebang makes
+            # the kernel report the script as "not found", which is the exact
+            # failure this build guards against. Only known-binary files are
+            # left untouched (the compiled .lmo translation, and any image).
+            if not arc.endswith(('.lmo', '.jpg', '.jpeg', '.png', '.gif')):
                 data = data.replace(b'\r\n', b'\n').replace(b'\r', b'')
             info.size = len(data)
             tf.addfile(info, io.BytesIO(data))
-    return buf.getvalue()
+    return _gzip(buf.getvalue())
 
 
 def build_ipk():
@@ -250,8 +269,9 @@ def build_ipk():
         (os.path.join(control_dir, "prerm"), "./prerm", 0o755),
     ])
 
-    # outer ipk: tar.gz containing debian-binary, control.tar.gz, data.tar.gz
-    with tarfile.open(OUT, mode="w:gz", format=tarfile.GNU_FORMAT) as tf:
+    # outer ipk: gzip'd tar containing debian-binary, control.tar.gz, data.tar.gz
+    outer = io.BytesIO()
+    with tarfile.open(fileobj=outer, mode="w", format=tarfile.GNU_FORMAT) as tf:
         def add_bytes(name, data, mode):
             info = tarfile.TarInfo(name=name)
             info.size = len(data)
@@ -262,6 +282,9 @@ def build_ipk():
         add_bytes("./debian-binary", b"2.0\n", 0o644)
         add_bytes("./control.tar.gz", control_tgz, 0o644)
         add_bytes("./data.tar.gz", data_tgz, 0o644)
+
+    with open(OUT, "wb") as f:
+        f.write(_gzip(outer.getvalue()))
 
     print(f"ipk: {OUT} ({os.path.getsize(OUT)} bytes)")
 
