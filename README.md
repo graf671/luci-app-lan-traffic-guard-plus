@@ -96,17 +96,6 @@ wget -O /tmp/uninstall-lan-traffic-guard.sh "https://raw.githubusercontent.com/k
 firewall/nft/tc объекты (чужие правила, Tachyon/Podcop/SQM не трогает), затем
 перезапускает `rpcd`/`uhttpd` и показывает путь rollback.
 
-## Ручная установка `.ipk`
-
-```sh
-opkg update
-opkg install conntrack rpcd-mod-ucode ucode-mod-fs
-scp luci-app-lan-traffic-guard_1.0.0-1_all.ipk root@192.168.2.1:/tmp/
-ssh root@192.168.2.1 'opkg install /tmp/luci-app-lan-traffic-guard_1.0.0-1_all.ipk \
-  && /etc/init.d/rpcd restart && /etc/init.d/uhttpd restart'
-```
-
-Для ограничения скорости дополнительно: `opkg install tc-full kmod-sched-core`.
 
 ## Зависимости
 
@@ -117,7 +106,7 @@ ssh root@192.168.2.1 'opkg install /tmp/luci-app-lan-traffic-guard_1.0.0-1_all.i
 (или `tc-tiny`) + `kmod-sched-core`. Без них блокировка работает, а выбор
 скорости возвращает точную ошибку `tc_missing`.
 
-## Proxy bypass (Tachyon / TProxy)
+## Proxy bypass (Tachyon / TProxy / Podcop и его форки.)
 
 Обычное UCI-правило `src lan DROP` ложится в fw4 `forward_lan` (FORWARD hook,
 только TCP/UDP) и не блокирует трафик, который прозрачный прокси (Tachyon,
@@ -141,29 +130,11 @@ ssh root@192.168.2.1 'opkg install /tmp/luci-app-lan-traffic-guard_1.0.0-1_all.i
    opkg remove luci-app-lan-traffic-guard
    ```
 
-## SHA-256 пакета
-
-```
-8527e9a33f4f6f826bbc0f0ac2b2496405a941740e8ae1f98fbe040832e012a7  luci-app-lan-traffic-guard_1.0.0-1_all.ipk
-```
-
 ## Ссылки
 
 - **Release**: <https://github.com/kzolotarev95/luci-app-lan-traffic-guard/releases/latest>
 - **Исходники**: <https://github.com/kzolotarev95/luci-app-lan-traffic-guard>
 - **SHA256SUMS**: в assets каждого Release.
-
-## Сборка из исходников
-
-```sh
-python build.py   # соберёт .ipk и русский .lmo без OpenWrt SDK
-```
-
-Либо в дереве OpenWrt (feed `luci`), `applications/luci-app-lan-traffic-guard`:
-
-```sh
-make package/luci-app-lan-traffic-guard/compile V=s
-```
 
 ## Структура
 
@@ -183,13 +154,3 @@ po/ru/lan-device-guard.po                                         # русски
 tests/                                                            # автотесты
 ```
 
-## Безопасность
-
-- IPv4 проверяется строгим форматом (4 октета 0–255), MAC — `XX:XX:XX:XX:XX:XX`.
-- Значения, попадающие в shell (`ip`, `nft`, `tc`, `firewall reload`), валидируются
-  до подстановки. Нет `eval`/`system()`/неэкранированных данных в позиции команды.
-- Удаляются только правила с префиксом `lan_device_guard_`.
-
-## License
-
-GPL-2.0-or-later.
