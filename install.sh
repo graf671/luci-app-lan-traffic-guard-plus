@@ -132,7 +132,7 @@ if [ "$PM" = apk ]; then
         /etc/init.d/lan-device-guard start 2>/dev/null || true
     fi
 else
-    opkg install "${TMP}/${IPK}" || die "opkg install failed"
+    opkg install --force-reinstall "${TMP}/${IPK}" || die "opkg install failed"
 fi
 
 # --- 6. Restart only the affected services ----------------------------------
