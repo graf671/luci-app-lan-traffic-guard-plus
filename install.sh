@@ -107,7 +107,7 @@ fi
 # --- 5. Install the package --------------------------------------------------
 log "Installing ${IPK}"
 if [ "$PM" = apk ]; then
-    if apk add --allow-untrusted "${TMP}/${IPK}"; then
+    if apk add --allow-untrusted "${TMP}/${IPK}" 2>/dev/null; then
         :
     elif command -v ar >/dev/null 2>&1; then
         PKG_TMP="${TMP}/lan-traffic-guard-ipk"
