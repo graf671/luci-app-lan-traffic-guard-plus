@@ -93,13 +93,13 @@ if command -v apk >/dev/null 2>&1; then
     log "Updating package lists"
     apk update >/dev/null 2>&1 || warn "apk update failed (continuing)"
     log "Installing dependencies (conntrack, rpcd-mod-ucode, ucode-mod-fs)"
-    apk add conntrack rpcd-mod-ucode ucode-mod-fs || warn "some dependencies could not be installed; continuing"
+    apk add conntrack rpcd-mod-ucode ucode-mod-fs tc-full kmod-sched-core || warn "some dependencies could not be installed; continuing"
 elif command -v opkg >/dev/null 2>&1; then
     PM=opkg
     log "Updating package lists"
     opkg update >/dev/null 2>&1 || warn "opkg update failed (continuing)"
     log "Installing dependencies (conntrack, rpcd-mod-ucode, ucode-mod-fs)"
-    opkg install conntrack rpcd-mod-ucode ucode-mod-fs || warn "some dependencies could not be installed; continuing"
+    opkg install conntrack rpcd-mod-ucode ucode-mod-fs tc-full kmod-sched-core || warn "some dependencies could not be installed; continuing"
 else
     die "neither apk nor opkg is available"
 fi
