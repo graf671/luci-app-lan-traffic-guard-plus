@@ -63,7 +63,11 @@ fetch() {
 }
 
 log "Downloading ${URL}"
-fetch "$URL" "${TMP}/${IPK}" || die "download failed: $URL"
+if ! fetch "$URL" "${TMP}/${IPK}"; then
+    RAW_URL="https://raw.githubusercontent.com/${REPO}/main/${IPK}"
+    warn "release asset download failed, trying repository asset"
+    fetch "$RAW_URL" "${TMP}/${IPK}" || die "download failed: $URL"
+fi
 [ -s "${TMP}/${IPK}" ] || die "downloaded file is empty"
 
 # Pin the artifact to the published checksum before installing it.
