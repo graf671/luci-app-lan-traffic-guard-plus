@@ -22,6 +22,10 @@ LuCI-модуль для OpenWrt (23.05 / 24.10 / 25.x): блокировка и
 Страница находится в меню **Сеть → Контроль устройств LAN**
 (`Network → LAN Device Guard`).
 
+<p align="center">
+  <img src="assets/lan-device-guard.jpg" alt="Страница LAN Traffic Guard в LuCI" width="100%">
+</p>
+
 ---
 
 ## Возможности
