@@ -61,7 +61,7 @@ var CSS =
 	'#lan-guard-table .lan-guard-num{text-align:center}' +
 	'#lan-guard-table .td.lan-guard-rate-cell{min-width:16em}' +
 	'#lan-guard-table .td.lan-guard-rate-cell{padding-right:0}' +
-	'#lan-guard-table td.cbi-section-actions{padding-left:0;transform:translateX(-4em);position:relative;z-index:1}' +
+	'#lan-guard-table td.cbi-section-actions{padding-left:0;position:relative;z-index:1}' +
 	'#lan-guard-table td.cbi-section-actions{white-space:nowrap}' +
 	'#lan-guard-table th,#lan-guard-table td{padding:.55em .7em;vertical-align:middle}' +
 	'.lan-guard-rate{display:grid;grid-template-columns:6em 7em;align-items:center;gap:.3em}' +
