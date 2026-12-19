@@ -193,11 +193,14 @@ def _targz(files, base=ROOT):
             tf.addfile(info)
         for src, arc, mode in files:
             info = tarfile.TarInfo(name=arc)
-            info.size = os.path.getsize(src)
             info.mode = mode
             info.mtime = 0
             with open(src, "rb") as f:
-                tf.addfile(info, f)
+                data = f.read()
+            if arc.endswith(('.sh', '.uc', '.js')):
+                data = data.replace(b'\r\n', b'\n').replace(b'\r', b'')
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
     return buf.getvalue()
 
 
