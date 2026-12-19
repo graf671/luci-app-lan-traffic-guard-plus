@@ -53,7 +53,7 @@ var CSS =
 	'.lan-guard-stat:nth-child(1) strong{color:var(--primary-color,#3aa3e3)}' +
 	'.lan-guard-stat:nth-child(2) strong{color:var(--error-color,#e66)}' +
 	'.lan-guard-stat:nth-child(3) strong{color:var(--warning-color,#e6b84d)}' +
-	'.lan-guard-donate{color:inherit;text-decoration:none;border-color:var(--primary-color,#3aa3e3)}' +
+	'.lan-guard-donate{color:inherit;text-decoration:none}' +
 	'.lan-guard-donate strong{color:var(--primary-color,#3aa3e3)}' +
 	'.lan-guard-donate strong{font-size:1em}' +
 	'.lan-guard-stat span{display:block;margin-top:.2em;opacity:.75;font-size:.85em}' +
