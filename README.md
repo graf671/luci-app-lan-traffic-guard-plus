@@ -9,7 +9,7 @@
 
 **Сеть → Контроль устройств LAN**
 
-![LAN Traffic Guard](assets/lan-device-guard.png)
+![LAN Traffic Guard](assets/lan-device-guard.jpg)
 
 LuCI-модуль для OpenWrt (23.05 / 24.10 / 25.x): блокировка и ограничение
 скорости (download) устройств локальной сети по MAC-адресу и IPv4, с защитой
