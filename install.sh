@@ -88,15 +88,29 @@ else
 fi
 
 # --- 4. Install dependencies -------------------------------------------------
-log "Updating package lists"
-opkg update >/dev/null 2>&1 || warn "opkg update failed (continuing)"
-
-log "Installing dependencies (conntrack, rpcd-mod-ucode, ucode-mod-fs)"
-opkg install conntrack rpcd-mod-ucode ucode-mod-fs || warn "some dependencies could not be installed; continuing"
+if command -v apk >/dev/null 2>&1; then
+    PM=apk
+    log "Updating package lists"
+    apk update >/dev/null 2>&1 || warn "apk update failed (continuing)"
+    log "Installing dependencies (conntrack, rpcd-mod-ucode, ucode-mod-fs)"
+    apk add conntrack rpcd-mod-ucode ucode-mod-fs || warn "some dependencies could not be installed; continuing"
+elif command -v opkg >/dev/null 2>&1; then
+    PM=opkg
+    log "Updating package lists"
+    opkg update >/dev/null 2>&1 || warn "opkg update failed (continuing)"
+    log "Installing dependencies (conntrack, rpcd-mod-ucode, ucode-mod-fs)"
+    opkg install conntrack rpcd-mod-ucode ucode-mod-fs || warn "some dependencies could not be installed; continuing"
+else
+    die "neither apk nor opkg is available"
+fi
 
 # --- 5. Install the package --------------------------------------------------
 log "Installing ${IPK}"
-opkg install "${TMP}/${IPK}" || die "opkg install failed"
+if [ "$PM" = apk ]; then
+    apk add --allow-untrusted "${TMP}/${IPK}" || die "apk install failed"
+else
+    opkg install "${TMP}/${IPK}" || die "opkg install failed"
+fi
 
 # --- 6. Restart only the affected services ----------------------------------
 log "Restarting rpcd and uhttpd"
@@ -104,7 +118,11 @@ log "Restarting rpcd and uhttpd"
 /etc/init.d/uhttpd restart >/dev/null 2>&1 || true
 
 # --- 7. Report ---------------------------------------------------------------
-ver=$(opkg list-installed 2>/dev/null | awk -v p="$PKG" '$1==p {print $3}')
+if [ "$PM" = apk ]; then
+    ver=$(apk info 2>/dev/null | awk -v p="$PKG" '$1 ~ "^" p "-" {print $1; exit}')
+else
+    ver=$(opkg list-installed 2>/dev/null | awk -v p="$PKG" '$1==p {print $3}')
+fi
 [ -z "$ver" ] && ver="${VERSION}"
 
 log ""
