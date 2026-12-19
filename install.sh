@@ -50,17 +50,33 @@ esac
 IPK="${PKG}_${VERSION}_all.ipk"
 URL="${BASE}/${IPK}"
 
-# --- 3. Download the package -------------------------------------------------
-log "Downloading ${URL}"
-if command -v wget >/dev/null 2>&1; then
-    wget -q -O "${TMP}/${IPK}" "$URL" || die "download failed: $URL"
-elif command -v curl >/dev/null 2>&1; then
-    curl -fsSL -o "${TMP}/${IPK}" "$URL" || die "download failed: $URL"
-else
-    die "neither wget nor curl is available"
-fi
+# --- 3. Download and verify the package -------------------------------------
+# fetch <url> <dest>: download via wget or curl; returns non-zero on failure.
+fetch() {
+    if command -v wget >/dev/null 2>&1; then
+        wget -q -O "$2" "$1"
+    elif command -v curl >/dev/null 2>&1; then
+        curl -fsSL -o "$2" "$1"
+    else
+        return 1
+    fi
+}
 
+log "Downloading ${URL}"
+fetch "$URL" "${TMP}/${IPK}" || die "download failed: $URL"
 [ -s "${TMP}/${IPK}" ] || die "downloaded file is empty"
+
+# Pin the artifact to the published checksum before installing it.
+SUM_URL="${BASE}/SHA256SUMS"
+if command -v sha256sum >/dev/null 2>&1 && fetch "$SUM_URL" "${TMP}/SHA256SUMS"; then
+    if (cd "${TMP}" && grep -F "${IPK}" SHA256SUMS | sha256sum -c - >/dev/null 2>&1); then
+        log "SHA256 verified for ${IPK}"
+    else
+        die "SHA256 verification failed for ${IPK} (does not match SHA256SUMS)"
+    fi
+else
+    warn "sha256sum unavailable or SHA256SUMS not reachable; skipping integrity check"
+fi
 
 # --- 4. Install dependencies -------------------------------------------------
 log "Updating package lists"
