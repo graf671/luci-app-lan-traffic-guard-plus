@@ -1,0 +1,13 @@
+{
+	"admin/network/lan-device-guard": {
+		"title": "LAN Device Guard",
+		"order": 60,
+		"action": {
+			"type": "view",
+			"path": "lan-device-guard/devices"
+		},
+		"depends": {
+			"acl": [ "luci-app-lan-traffic-guard" ]
+		}
+	}
+}

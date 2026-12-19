@@ -1,0 +1,11 @@
+config lan_device_guard 'settings'
+	option enabled '1'
+
+# Per-device rate limits, one section per limited device.
+# Managed by the luci-app-lan-traffic-guard rpcd backend. Do not edit by hand
+# while the service is in use.
+#
+# config limit
+# 	option mac 'BE:94:23:58:34:9A'
+# 	option ip '192.168.2.167'
+# 	option rate '64'

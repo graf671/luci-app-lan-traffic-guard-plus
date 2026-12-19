@@ -1,0 +1,33 @@
+#!/bin/sh /etc/rc.common
+# LAN device guard: re-apply per-device rate limits on boot.
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+START=99
+STOP=10
+
+# Surface (instead of hiding) failures so a missing tc-full / kmod-sched-core
+# or an unresolved interface shows up in logread, not silently.
+log_err() {
+	local rc="$1"
+	local out="$2"
+	logger -t lan-device-guard -p daemon.err "apply failed (rc=$rc): $out"
+}
+
+start() {
+	local out rc
+	out=$(/usr/libexec/lan-device-guard apply 2>&1); rc=$?
+	[ "$rc" -eq 0 ] || log_err "$rc" "$out"
+
+	# Rebuild the proxy-bypass prerouting drop chain (inet lan_traffic_guard)
+	# so blocked devices stay blocked across a reboot.
+	out=$(/usr/libexec/lan-device-guard fw 2>&1); rc=$?
+	[ "$rc" -eq 0 ] || log_err "$rc" "$out"
+}
+
+stop() {
+	/usr/libexec/lan-device-guard clear 2>/dev/null
+}
+
+reload() {
+	start
+}

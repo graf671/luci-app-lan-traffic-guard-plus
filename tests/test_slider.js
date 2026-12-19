@@ -1,0 +1,411 @@
+'use strict';
+
+/*
+ * DOM/assert test for the LAN Device Guard rate-limit <select>.
+ *
+ * Runs the real devices.js view module against a tiny in-memory DOM and a
+ * stubbed rpc/ui/poll layer. It proves the select interaction contract:
+ *
+ *   - the rate control is a native <select> with the standard cbi-input-select
+ *     class (click AND keyboard operable by construction),
+ *   - changing the selection is silent (no set_limit until Apply),
+ *   - Apply sends EXACTLY ONE set_limit with the rate as a NUMBER (int32),
+ *   - "No limit" maps to rate 0,
+ *   - background polling never resets an unsaved selection (pendingLimits),
+ *   - a successful apply refreshes only that device's row and shows the value,
+ *   - errors surface the precise backend code + human-readable text,
+ *   - the Apply control stays a real button.
+ *
+ * Run with: node tests/test_slider.js
+ */
+
+var test = require('node:test');
+var assert = require('node:assert/strict');
+var fs = require('node:fs');
+var path = require('node:path');
+
+var DEVICES_JS = path.join(
+	__dirname, '..', 'htdocs', 'luci-static', 'resources',
+	'view', 'lan-device-guard', 'devices.js'
+);
+
+// Preset rates must mirror RATES in devices.js (not exported by the module).
+var RATES = [ 0, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384 ];
+
+function optionText(rate) {
+	if (!rate || rate <= 0)
+		return 'No limit';
+	if (rate < 1024)
+		return rate + ' kbit/s';
+	return (rate / 1024) + ' Mbit/s';
+}
+
+/* ---- tiny DOM ------------------------------------------------------------ */
+
+function makeText(s) {
+	return { nodeName: '#text', textContent: String(s), children: [], parentNode: null };
+}
+
+function textOf(node) {
+	if (node.nodeName === '#text')
+		return node.textContent;
+	return node.children.map(textOf).join('');
+}
+
+function makeNode(tag) {
+	if (Array.isArray(tag))
+		tag = 'fragment';
+
+	var el = {
+		nodeName: String(tag).toUpperCase(),
+		tagName: String(tag).toUpperCase(),
+		attributes: {},
+		className: '',
+		children: [],
+		parentNode: null,
+		value: '',
+		disabled: false,
+		readOnly: false,
+		selected: false,
+		listeners: {},
+		setAttribute: function(name, value) {
+			this.attributes[name] = String(value);
+			if (name === 'value')
+				this.value = String(value);
+			else if (name === 'disabled')
+				this.disabled = true;
+			else if (name === 'readonly')
+				this.readOnly = true;
+			else if (name === 'selected')
+				this.selected = true;
+		},
+		getAttribute: function(name) { return this.attributes[name]; },
+		appendChild: function(child) {
+			if (child == null)
+				return null;
+			if (child.parentNode)
+				child.parentNode.removeChild(child);
+			child.parentNode = this;
+			this.children.push(child);
+			return child;
+		},
+		removeChild: function(child) {
+			var i = this.children.indexOf(child);
+			if (i >= 0) {
+				this.children.splice(i, 1);
+				child.parentNode = null;
+			}
+			return child;
+		},
+		replaceChild: function(next, prev) {
+			var i = this.children.indexOf(prev);
+			if (i >= 0) {
+				if (next.parentNode)
+					next.parentNode.removeChild(next);
+				this.children[i] = next;
+				next.parentNode = this;
+				prev.parentNode = null;
+			}
+			return prev;
+		},
+		addEventListener: function(type, fn) {
+			(this.listeners[type] = this.listeners[type] || []).push(fn);
+		},
+		dispatchEvent: function(ev) {
+			ev = Object.assign({}, ev);
+			if (ev.target === undefined)
+				ev.target = this;
+			ev.currentTarget = this;
+			var fns = (this.listeners[ev.type] || []).slice();
+			for (var i = 0; i < fns.length; i++)
+				fns[i](ev);
+			return !ev.defaultPrevented;
+		},
+		fire: function(type, props) {
+			return this.dispatchEvent(Object.assign({ type: type }, props));
+		},
+		click: function() { return this.dispatchEvent({ type: 'click' }); }
+	};
+
+	Object.defineProperty(el, 'textContent', {
+		configurable: true,
+		enumerable: false,
+		get: function() { return el.children.map(textOf).join(''); },
+		set: function(v) {
+			el.children = [];
+			var t = makeText(String(v));
+			t.parentNode = el;
+			el.children.push(t);
+		}
+	});
+
+	return el;
+}
+
+function appendChildValue(el, c) {
+	if (c === null || c === undefined || c === false)
+		return;
+	if (typeof c === 'string' || typeof c === 'number')
+		el.appendChild(makeText(c));
+	else if (Array.isArray(c))
+		c.forEach(function(x) { if (x != null) el.appendChild(x); });
+	else
+		el.appendChild(c);
+}
+
+function E(tag, attrs) {
+	var el = makeNode(tag);
+
+	// LuCI's E accepts a second argument that is either an attrs object,
+	// or (as shorthand) a single child / child array / text.
+	if (attrs && typeof attrs === 'object' && !Array.isArray(attrs)) {
+		for (var key in attrs) {
+			if (!Object.prototype.hasOwnProperty.call(attrs, key))
+				continue;
+			var v = attrs[key];
+			if (v === null || v === undefined || v === false)
+				continue;
+			if (typeof v === 'function')
+				el.addEventListener(key, v);
+			else if (key === 'class')
+				el.className = v;
+			else
+				el.setAttribute(key, v);
+		}
+	} else if (attrs !== undefined && attrs !== null && attrs !== false) {
+		appendChildValue(el, attrs);
+	}
+
+	for (var i = 2; i < arguments.length; i++)
+		appendChildValue(el, arguments[i]);
+
+	return el;
+}
+
+/* ---- LuCI runtime shims -------------------------------------------------- */
+
+if (typeof String.prototype.format !== 'function') {
+	String.prototype.format = function() {
+		var args = Array.prototype.slice.call(arguments);
+		return this.replace(/%[ds]/g, function() {
+			var v = args.shift();
+			return v === undefined ? '' : String(v);
+		});
+	};
+}
+
+function buildView() {
+	var state = {
+		clients: [],
+		setLimitCalls: [],
+		setLimitError: null,
+		notifications: []
+	};
+
+	function fakeRpc(method, args) {
+		if (method === 'set_limit') {
+			state.setLimitCalls.push(args);
+			if (state.setLimitError)
+				return Promise.resolve(state.setLimitError);
+			var mac = args[0];
+			var rate = parseInt(args[2], 10);
+			var c = state.clients.filter(function(x) { return x.mac === mac; })[0];
+			if (c)
+				c.limit = rate;
+			return Promise.resolve({ ok: true });
+		}
+		if (method === 'list')
+			return Promise.resolve({ clients: state.clients.map(function(c) { return Object.assign({}, c); }) });
+		if (method === 'status')
+			return Promise.resolve({ tc_available: true });
+		return Promise.resolve({});
+	}
+
+	var rpc = {
+		declare: function(spec) {
+			return function() {
+				return fakeRpc(spec.method, Array.prototype.slice.call(arguments));
+			};
+		}
+	};
+	var viewStub = { extend: function(def) { return def; } };
+	var dom = {
+		content: function(parent, children) {
+			parent.children = [];
+			if (typeof children === 'string')
+				parent.textContent = children;
+			else if (Array.isArray(children))
+				children.forEach(function(c) { if (c != null) parent.appendChild(c); });
+			else if (children != null)
+				parent.appendChild(children);
+		}
+	};
+	var ui = { addNotification: function(title, content) { state.notifications.push({ title: title, content: content }); } };
+	var poll = { add: function() {}, remove: function() {}, start: function() {}, stop: function() {} };
+	var identity = function(s) { return s; };
+
+	var src = fs.readFileSync(DEVICES_JS, 'utf8');
+	var factory = new Function('require', 'E', '_', 'L', 'view', 'dom', 'rpc', 'ui', 'poll', src);
+	var view = factory(function() {}, E, identity, identity, viewStub, dom, rpc, ui, poll);
+
+	return { view: view, state: state };
+}
+
+function getControlsForRow(tr) {
+	for (var i = 0; i < tr.children.length; i++) {
+		var td = tr.children[i];
+		if (td.tagName !== 'TD')
+			continue;
+		for (var j = 0; j < td.children.length; j++) {
+			if (td.children[j].className === 'lan-guard-rate') {
+				var box = td.children[j];
+				return {
+					select: box.children.filter(function(c) { return c.tagName === 'SELECT'; })[0],
+					apply: box.children.filter(function(c) { return c.tagName === 'BUTTON'; })[0]
+				};
+			}
+		}
+	}
+	return null;
+}
+
+function selectedValue(select) {
+	for (var i = 0; i < select.children.length; i++)
+		if (select.children[i].selected)
+			return select.children[i].getAttribute('value');
+	return null;
+}
+
+function flush() {
+	return new Promise(function(resolve) { setTimeout(resolve, 0); });
+}
+
+/* ---- tests ---------------------------------------------------------------- */
+
+test('native select: change is silent, Apply commits once with numeric rate', async function() {
+	var b = buildView();
+	b.state.clients = [ { mac: '00:11:22:33:44:55', ip: '192.168.2.50', hostname: 'phone', limit: 0 } ];
+	b.view.render([ { clients: b.state.clients }, { tc_available: true } ]);
+
+	var c = getControlsForRow(b.view.rows['00:11:22:33:44:55'].tr);
+
+	assert.equal(c.select.tagName, 'SELECT');
+	assert.equal(c.select.children.length, RATES.length);
+	assert.equal(selectedValue(c.select), '0');
+
+	// change only records the pending value; never an rpc call.
+	c.select.value = '2048';
+	c.select.fire('change');
+	assert.equal(b.state.setLimitCalls.length, 0, 'change must not call set_limit');
+
+	c.select.value = '4096';
+	c.select.fire('change');
+	assert.equal(b.state.setLimitCalls.length, 0, 'change must not call set_limit');
+
+	c.select.value = '2048';
+	c.apply.click();
+	await flush();
+	assert.equal(b.state.setLimitCalls.length, 1, 'Apply must call set_limit exactly once');
+	assert.deepEqual(b.state.setLimitCalls[0], [ '00:11:22:33:44:55', '192.168.2.50', 2048 ]);
+	assert.equal(typeof b.state.setLimitCalls[0][2], 'number', 'rate must be a number');
+});
+
+test('"No limit" (rate 0) calls set_limit with rate 0', async function() {
+	var b = buildView();
+	b.state.clients = [ { mac: '00:11:22:33:44:55', ip: '192.168.2.50', hostname: 'phone', limit: 2048 } ];
+	b.view.render([ { clients: b.state.clients }, { tc_available: true } ]);
+
+	var c = getControlsForRow(b.view.rows['00:11:22:33:44:55'].tr);
+
+	assert.equal(selectedValue(c.select), '2048', 'current limit must be pre-selected');
+
+	c.select.value = '0';
+	c.select.fire('change');
+	c.apply.click();
+	await flush();
+
+	assert.equal(b.state.setLimitCalls.length, 1);
+	assert.equal(b.state.setLimitCalls[0][2], 0, 'clearing the limit must send rate 0');
+});
+
+test('polling never resets an unsaved selection', async function() {
+	var b = buildView();
+	b.state.clients = [ { mac: '00:11:22:33:44:55', ip: '192.168.2.50', hostname: 'phone', limit: 0 } ];
+	b.view.render([ { clients: b.state.clients }, { tc_available: true } ]);
+
+	var c = getControlsForRow(b.view.rows['00:11:22:33:44:55'].tr);
+	c.select.value = '8192';
+	c.select.fire('change');
+
+	await b.view.refresh();
+
+	var c2 = getControlsForRow(b.view.rows['00:11:22:33:44:55'].tr);
+	assert.equal(selectedValue(c2.select), '8192', 'unsaved selection must survive a poll re-render');
+	assert.equal(b.state.setLimitCalls.length, 0, 'polling must not apply the limit');
+});
+
+test('apply refreshes only the target device row and shows the applied limit', async function() {
+	var b = buildView();
+	b.state.clients = [
+		{ mac: 'AA:AA:AA:AA:AA:AA', ip: '192.168.2.10', hostname: 'a', limit: 0 },
+		{ mac: 'BB:BB:BB:BB:BB:BB', ip: '192.168.2.11', hostname: 'b', limit: 0 }
+	];
+	b.view.render([ { clients: b.state.clients }, { tc_available: true } ]);
+
+	var rowA = b.view.rows['AA:AA:AA:AA:AA:AA'].tr;
+	var rowB = b.view.rows['BB:BB:BB:BB:BB:BB'].tr;
+	var cA = getControlsForRow(rowA);
+
+	cA.select.value = '2048';
+	cA.select.fire('change');
+	cA.apply.click();
+	await flush();
+
+	assert.equal(b.state.setLimitCalls.length, 1);
+	assert.equal(b.view.rows['BB:BB:BB:BB:BB:BB'].tr, rowB, 'unrelated row must stay untouched');
+	assert.notEqual(b.view.rows['AA:AA:AA:AA:AA:AA'].tr, rowA, 'target row must be refreshed');
+	assert.equal(selectedValue(getControlsForRow(b.view.rows['AA:AA:AA:AA:AA:AA'].tr).select), '2048', 'applied limit must be visible');
+});
+
+test('error notification shows precise code + backend text', async function() {
+	var b = buildView();
+	b.state.clients = [ { mac: '00:11:22:33:44:55', ip: '192.168.2.50', hostname: 'phone', limit: 0 } ];
+	b.state.setLimitError = { ok: false, method: 'set_limit', ubus: 5, error: 'tc_failed', message: 'tc/HTB rate limit apply failed', detail: 'raw tc output' };
+	b.view.render([ { clients: b.state.clients }, { tc_available: true } ]);
+
+	var c = getControlsForRow(b.view.rows['00:11:22:33:44:55'].tr);
+	c.select.value = '2048';
+	c.select.fire('change');
+	c.apply.click();
+	await flush();
+
+	assert.equal(b.state.notifications.length, 1, 'one notification expected');
+	var txt = b.state.notifications[0].content.textContent;
+	assert.ok(txt.indexOf('tc_failed') !== -1, 'must show the error code');
+	assert.ok(txt.indexOf('tc/HTB rate limit apply failed') !== -1, 'must show the backend text');
+});
+
+test('select is a native LuCI control with an accessible Apply button', function() {
+	var b = buildView();
+	b.state.clients = [ { mac: '00:11:22:33:44:55', ip: '192.168.2.50', hostname: 'phone', limit: 0 } ];
+	b.view.render([ { clients: b.state.clients }, { tc_available: true } ]);
+
+	var c = getControlsForRow(b.view.rows['00:11:22:33:44:55'].tr);
+
+	assert.equal(c.select.tagName, 'SELECT');
+	assert.ok(c.select.className.indexOf('cbi-input-select') !== -1, 'standard LuCI class required');
+	assert.ok(c.select.getAttribute('aria-label'), 'select needs an aria-label');
+	assert.equal(c.select.getAttribute('disabled'), undefined);
+
+	assert.equal(c.apply.tagName, 'BUTTON');
+	assert.equal(c.apply.getAttribute('type'), 'button');
+	assert.equal(c.apply.textContent, 'Apply');
+
+	// every option value is the numeric rate kbit/s, labelled by formatRate
+	var opts = c.select.children;
+	assert.equal(opts.length, RATES.length);
+	for (var i = 0; i < RATES.length; i++) {
+		assert.equal(opts[i].getAttribute('value'), String(RATES[i]));
+		assert.equal(opts[i].textContent, optionText(RATES[i]));
+	}
+});

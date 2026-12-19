@@ -1,0 +1,15 @@
+{
+	"luci-app-lan-traffic-guard": {
+		"description": "Grant access to LAN device guard: list LAN clients and block/unblock/rate-limit them through firewall and tc (luci.lan-traffic-guard)",
+		"read": {
+			"ubus": {
+				"luci.lan-traffic-guard": [ "list", "status" ]
+			}
+		},
+		"write": {
+			"ubus": {
+				"luci.lan-traffic-guard": [ "block", "unblock", "set_limit" ]
+			}
+		}
+	}
+}

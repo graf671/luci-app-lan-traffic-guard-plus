@@ -1,0 +1,78 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "LAN Device Guard"
+msgstr "Контроль устройств LAN"
+
+msgid "Block"
+msgstr "Заблокировать"
+
+msgid "Unblock"
+msgstr "Разблокировать"
+
+msgid "Rate limit"
+msgstr "Ограничение скорости"
+
+msgid "No limit"
+msgstr "Без ограничения"
+
+msgid "Blocked"
+msgstr "Заблокирован"
+
+msgid "Allowed"
+msgstr "Разрешён"
+
+msgid "Rate limited"
+msgstr "Скорость ограничена"
+
+msgid "Refresh"
+msgstr "Обновить"
+
+msgid "Dropped packets"
+msgstr "Отброшено пакетов"
+
+msgid "Hostname"
+msgstr "Имя хоста"
+
+msgid "IP address"
+msgstr "IP-адрес"
+
+msgid "MAC address"
+msgstr "MAC-адрес"
+
+msgid "Status"
+msgstr "Состояние"
+
+msgid "kbit/s"
+msgstr "кбит/с"
+
+msgid "Mbit/s"
+msgstr "Мбит/с"
+
+msgid "Block and rate-limit devices on the local network."
+msgstr "Блокировка и ограничение скорости устройств в локальной сети."
+
+msgid "Unknown"
+msgstr "Неизвестно"
+
+msgid "No IP address for this device."
+msgstr "Нет IP-адреса для этого устройства."
+
+msgid "Failed to load devices."
+msgstr "Не удалось загрузить список устройств."
+
+msgid "Operation failed."
+msgstr "Операция не выполнена."
+
+msgid "Apply"
+msgstr "Применить"
+
+msgid "Applying…"
+msgstr "Применяется…"
+
+msgid "There are no LAN clients right now."
+msgstr "В локальной сети сейчас нет клиентов."
+
+msgid "Rate limiting is disabled because the \"tc\" package is not installed. Install \"tc-full\" and \"kmod-sched-core\" to enable it."
+msgstr "Ограничение скорости отключено, так как не установлен пакет «tc». Установите «tc-full» и «kmod-sched-core» для включения."

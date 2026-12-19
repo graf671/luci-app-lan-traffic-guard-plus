@@ -1,0 +1,332 @@
+#!/bin/sh
+# LAN device guard: apply per-device rate limits with tc/HTB.
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Called by the rpcd backend after writing /etc/config/lan_device_guard and by
+# the init script on boot. It reads only that config file; the single argument
+# is a subcommand name, never user data. Rate values are matched against a
+# digits-only pattern before they reach tc.
+#
+# Exit codes (mapped by the rpcd backend into precise, structured errors):
+#   0  success / nothing to apply
+#   1  could not determine the LAN interface
+#   2  tc binary missing or too minimal (install tc-full)
+#   3  HTB qdisc unavailable in the kernel (install kmod-sched-core)
+#   4  u32 filter unavailable in the kernel (install kmod-sched-core)
+#   5  generic tc failure (raw tc output is written to stderr)
+
+. /lib/functions.sh
+
+CONFIG='lan_device_guard'
+ROOT_RATE='1000mbit'
+IFACE=''
+LIMIT_COUNT=0
+
+EXIT_NO_IFACE=1
+EXIT_NO_TC=2
+EXIT_NO_HTB=3
+EXIT_NO_U32=4
+EXIT_TC_FAIL=5
+
+# Print a one-line error to stderr and exit with a precise code. The message
+# is surfaced verbatim by the rpcd backend as the "detail" of the error reply.
+fail() {
+	local code="$1"
+	local msg="$2"
+	printf '%s\n' "$msg" >&2
+	exit "$code"
+}
+
+# Resolve the LAN interface that actually carries traffic. l3_device from
+# netifd is authoritative (on DSA builds uci's network.lan.device may name a
+# different object); uci's network.lan.device is the fallback, and br-lan is a
+# last resort only when it really exists. Every candidate is verified with
+# `ip link` so we never feed a non-existent device to tc.
+lan_iface() {
+	local dev
+
+	dev=$(ubus call network.interface.lan status 2>/dev/null | jsonfilter -q -e '@.l3_device' 2>/dev/null)
+	[ -n "$dev" ] && ip link show dev "$dev" >/dev/null 2>&1 && { echo "$dev"; return 0; }
+
+	dev=$(uci -q get network.lan.device 2>/dev/null)
+	[ -n "$dev" ] && ip link show dev "$dev" >/dev/null 2>&1 && { echo "$dev"; return 0; }
+
+	ip link show dev br-lan >/dev/null 2>&1 && { echo 'br-lan'; return 0; }
+
+	return 1
+}
+
+# Only remove our own HTB tree (handle 1:); a foreign SQM/QoS qdisc with a
+# different handle is left untouched. We never attach an ingress qdisc.
+teardown() {
+	[ -n "$IFACE" ] || return 0
+
+	local rootq
+	rootq=$(tc qdisc show dev "$IFACE" root 2>/dev/null)
+
+	case "$rootq" in
+		*"htb 1: root"*) tc qdisc del dev "$IFACE" root 2>/dev/null ;;
+	esac
+}
+
+count_limit() {
+	local cfg="$1"
+	local rate
+
+	config_get rate "$cfg" rate
+	case "$rate" in ''|*[!0-9]*) return 0 ;; esac
+	LIMIT_COUNT=$((LIMIT_COUNT + 1))
+}
+
+# Classify a failed `tc qdisc add ... htb` and exit with the precise code.
+classify_qdisc_err() {
+	case "$1" in
+		*"Specified qdisc kind is unknown"*|*"qdisc kind is unknown"*)
+			fail "$EXIT_NO_HTB" "HTB qdisc unavailable: install kmod-sched-core ($1)" ;;
+		*"Unknown qdisc"*|*"unparsable"*)
+			fail "$EXIT_NO_TC" "tc does not support HTB: install tc-full ($1)" ;;
+		*)
+			fail "$EXIT_TC_FAIL" "tc qdisc add failed: $1" ;;
+	esac
+}
+
+# Classify a failed `tc filter add ... u32` and exit with the precise code.
+classify_filter_err() {
+	local err="$1"
+	local ip="$2"
+
+	case "$err" in
+		*"Specified filter kind is unknown"*|*"filter kind is unknown"*)
+			fail "$EXIT_NO_U32" "u32 filter unavailable: install kmod-sched-core ($err)" ;;
+		*"Unknown filter"*|*"unparsable"*)
+			fail "$EXIT_NO_TC" "tc does not support the u32 filter: install tc-full ($err)" ;;
+		*)
+			fail "$EXIT_TC_FAIL" "tc filter add failed for $ip: $err" ;;
+	esac
+}
+
+add_limit() {
+	local cfg="$1"
+	local ip rate cls err
+
+	config_get ip "$cfg" ip
+	config_get rate "$cfg" rate
+
+	case "$rate" in ''|*[!0-9]*) return 0 ;; esac
+	case "$ip" in ''|*[!0-9.]*) return 0 ;; esac
+	[ -z "$ip" ] && return 0
+
+	LIMIT_COUNT=$((LIMIT_COUNT + 1))
+	cls=$((LIMIT_COUNT + 2))
+
+	# Shape download (traffic whose destination is this device's IPv4).
+	err=$(tc class add dev "$IFACE" parent 1:1 classid 1:$cls htb rate "${rate}kbit" ceil "${rate}kbit" 2>&1) \
+		|| fail "$EXIT_TC_FAIL" "tc class add failed for $ip: $err"
+
+	err=$(tc filter add dev "$IFACE" parent 1: protocol ip prio 1 u32 match ip dst "${ip}/32" flowid 1:$cls 2>&1) \
+		|| classify_filter_err "$err" "$ip"
+}
+
+apply() {
+	local err
+
+	IFACE=$(lan_iface) || fail "$EXIT_NO_IFACE" 'no lan interface: could not determine the LAN device'
+
+	teardown
+
+	LIMIT_COUNT=0
+	config_load "$CONFIG"
+	config_foreach count_limit limit
+
+	# Nothing to shape: teardown above already removed any stale tree.
+	[ "$LIMIT_COUNT" -gt 0 ] || return 0
+
+	command -v tc >/dev/null 2>&1 || fail "$EXIT_NO_TC" 'tc binary not found: install tc-full'
+
+	err=$(tc qdisc add dev "$IFACE" root handle 1: htb default 2 2>&1) || classify_qdisc_err "$err"
+	err=$(tc class add dev "$IFACE" parent 1: classid 1:1 htb rate $ROOT_RATE ceil $ROOT_RATE 2>&1) \
+		|| fail "$EXIT_TC_FAIL" "tc class add (root) failed: $err"
+	err=$(tc class add dev "$IFACE" parent 1:1 classid 1:2 htb rate $ROOT_RATE ceil $ROOT_RATE 2>&1) \
+		|| fail "$EXIT_TC_FAIL" "tc class add (default) failed: $err"
+
+	LIMIT_COUNT=0
+	config_foreach add_limit limit
+
+	return 0
+}
+
+clear() {
+	IFACE=$(lan_iface)
+	[ -n "$IFACE" ] || return 0
+	teardown
+}
+
+# ---------------------------------------------------------------------------
+# Proxy-bypass firewall layer.
+#
+# A UCI `forward` DROP rule alone is NOT enough to block a device: the
+# transparent proxy (Tachyon/tachyon-core, tproxy on 127.0.0.1:1602) redirects
+# traffic in the PREROUTING hook (table inet TachyonTable, chain prerouting,
+# priority dstnat+10 == -90) BEFORE the fw4 FORWARD hook where UCI rules land.
+# The tproxy'd packet is then delivered locally (fw4 input accepts it on
+# fwmark 0x20000000) and the proxy originates a fresh outbound connection, so
+# the device keeps internet access.
+#
+# This layer installs a dedicated table `inet lan_traffic_guard` with a
+# prerouting drop chain at priority -190 (i.e. above Tachyon's -90 and fw4's
+# dstnat -100). It matches only traffic that ENTERS the LAN interface, so the
+# proxy's own outbound connections, the loopback and any other interface are
+# never touched. Both a source-MAC rule (L2, covers IPv4+IPv6+TCP+UDP+DNS+QUIC)
+# and a source-IPv4 rule are emitted per blocked device. Only rules whose UCI
+# name carries this module's `lan_device_guard_` prefix are mirrored; foreign
+# firewall rules and the proxy rulesets are never read for deletion.
+# ---------------------------------------------------------------------------
+
+FW_TABLE='inet lan_traffic_guard'
+FW_CHAIN='block_prerouting'
+
+# Add one prerouting drop rule for a module-owned firewall rule. Called via
+# config_foreach, so $iface is the global set by fw().
+fw_add_rule() {
+	local cfg="$1" name mac ip
+
+	config_get name "$cfg" name
+
+	case "$name" in
+		lan_device_guard_????????????)
+			config_get mac "$cfg" src_mac
+			case "$mac" in
+				''|*[!0-9a-fA-F:-]*) return 0 ;;
+			esac
+			nft add rule "$FW_TABLE" "$FW_CHAIN" \
+				meta iifname "$iface" ether saddr "$mac" counter drop \
+				comment "$name"
+			;;
+		lan_device_guard_????????????_ipv4)
+			config_get ip "$cfg" src_ip
+			case "$ip" in
+				''|*[!0-9.]*) return 0 ;;
+			esac
+			nft add rule "$FW_TABLE" "$FW_CHAIN" \
+				meta iifname "$iface" ip saddr "$ip" counter drop \
+				comment "$name"
+			;;
+	esac
+}
+
+# Reconcile the prerouting drop chain with the current /etc/config/firewall
+# rules. Idempotent: the chain is flushed and rebuilt from UCI on every call,
+# so it can be invoked after block/unblock and at boot. A missing nft binary
+# or an unresolvable LAN interface is a no-op (the UCI forward rule still
+# applies); we never emit an unscoped whole-LAN rule.
+fw() {
+	command -v nft >/dev/null 2>&1 || return 0
+
+	iface=$(lan_iface) || return 0
+
+	nft add table "$FW_TABLE" 2>/dev/null
+	nft add chain "$FW_TABLE" "$FW_CHAIN" \
+		'{ type filter hook prerouting priority -190; policy accept; }' 2>/dev/null
+	nft flush chain "$FW_TABLE" "$FW_CHAIN" 2>/dev/null || return 0
+
+	config_load firewall
+	config_foreach fw_add_rule rule
+}
+
+# Clear a blocked device's conntrack entries (both directions). If the conntrack
+# tool is not installed, do NOT fail the block: the prerouting drop already
+# stops new flows, only established/flow-offloaded sessions may linger until
+# their timeout. The diagnostic is logged so the limitation is visible, never
+# silent.
+conntrack_clear() {
+	local ip="$1"
+
+	case "$ip" in ''|*[!0-9.]*) return 0 ;; esac
+
+	if ! command -v conntrack >/dev/null 2>&1; then
+		logger -t lan-device-guard -p daemon.warn \
+			'conntrack not installed; established/flow-offloaded sessions may persist until timeout, new flows still blocked at prerouting'
+		return 0
+	fi
+
+	conntrack -D -s "$ip" >/dev/null 2>&1
+	conntrack -D -d "$ip" >/dev/null 2>&1
+	# conntrack -D exits 1 when no entry matched; that is a normal no-op, so
+	# clear() must never fail the block because of it.
+	return 0
+}
+
+# config_foreach callback: delete only UCI firewall rules whose name carries
+# this module's prefix. Foreign rules (manual, Tachyon/Podcop/SQM and any other)
+# never match, so they are left untouched.
+uninstall_del_rule() {
+	local cfg="$1" name
+
+	config_get name "$cfg" name
+
+	case "$name" in
+		lan_device_guard_*) uci -q delete firewall."$cfg" ;;
+	esac
+}
+
+# Remove ONLY this module's own runtime artifacts and UCI firewall rules:
+#   1. every UCI firewall rule named lan_device_guard_*
+#   2. the inet lan_traffic_guard nft table
+#   3. our own htb qdisc (handle 1:) via the non-destructive teardown()
+# Never touch foreign firewall rules, the Tachyon/Podcop proxy tables, or a
+# foreign SQM/QoS qdisc (teardown only removes an `htb 1: root`).
+uninstall() {
+	local iface
+
+	# 1. our own firewall rules only
+	config_load firewall
+	config_foreach uninstall_del_rule rule
+	uci -q commit firewall
+
+	# 2. our own nft table only
+	if command -v nft >/dev/null 2>&1; then
+		nft delete table "$FW_TABLE" 2>/dev/null
+	fi
+
+	# 3. our own htb qdisc only (reuse the non-destructive teardown)
+	iface=$(lan_iface)
+	if [ -n "$iface" ]; then
+		IFACE="$iface"
+		teardown
+	fi
+
+	# Reflect the removed UCI rules in the running fw4 ruleset.
+	/etc/init.d/firewall reload >/dev/null 2>&1 || true
+}
+
+case "$1" in
+	apply)
+		apply
+		;;
+	clear)
+		clear
+		;;
+	status)
+		IFACE=$(lan_iface)
+		echo "iface=$IFACE"
+		if command -v tc >/dev/null 2>&1; then
+			echo "tc=$(command -v tc)"
+			tc -s class show dev "$IFACE" 2>/dev/null
+		else
+			echo 'tc=missing'
+		fi
+		;;
+	fw)
+		fw
+		;;
+	conntrack-clear)
+		conntrack_clear "$2"
+		;;
+	uninstall)
+		uninstall
+		;;
+	*)
+		echo "usage: $0 {apply|clear|status|fw|conntrack-clear <ip>|uninstall}" >&2
+		exit 1
+		;;
+esac

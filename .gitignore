@@ -1,0 +1,17 @@
+# Build artifacts
+*.ipk
+*.lmo
+__pycache__/
+.build-control/
+
+# Local evidence / team state / router baselines
+.verify/
+.agent-teams/
+baseline/
+
+# Intermediate reports
+REPORT-*.md
+
+# OS
+.DS_Store
+Thumbs.db
