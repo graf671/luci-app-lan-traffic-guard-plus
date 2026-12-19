@@ -63,15 +63,20 @@ fetch() {
 }
 
 log "Downloading ${URL}"
+FALLBACK=0
 if ! fetch "$URL" "${TMP}/${IPK}"; then
     RAW_URL="https://raw.githubusercontent.com/${REPO}/main/${IPK}"
     warn "release asset download failed, trying repository asset"
     fetch "$RAW_URL" "${TMP}/${IPK}" || die "download failed: $URL"
+    FALLBACK=1
 fi
 [ -s "${TMP}/${IPK}" ] || die "downloaded file is empty"
 
 # Pin the artifact to the published checksum before installing it.
 SUM_URL="${BASE}/SHA256SUMS"
+if [ "$FALLBACK" = 1 ]; then
+    SUM_URL="https://raw.githubusercontent.com/${REPO}/main/SHA256SUMS"
+fi
 if ! fetch "$SUM_URL" "${TMP}/SHA256SUMS"; then
     fetch "https://raw.githubusercontent.com/${REPO}/main/SHA256SUMS" "${TMP}/SHA256SUMS"
 fi
