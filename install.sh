@@ -72,7 +72,10 @@ fi
 
 # Pin the artifact to the published checksum before installing it.
 SUM_URL="${BASE}/SHA256SUMS"
-if command -v sha256sum >/dev/null 2>&1 && fetch "$SUM_URL" "${TMP}/SHA256SUMS"; then
+if ! fetch "$SUM_URL" "${TMP}/SHA256SUMS"; then
+    fetch "https://raw.githubusercontent.com/${REPO}/main/SHA256SUMS" "${TMP}/SHA256SUMS"
+fi
+if command -v sha256sum >/dev/null 2>&1 && [ -s "${TMP}/SHA256SUMS" ]; then
     expected=$(grep -F "${IPK}" "${TMP}/SHA256SUMS" | awk '{print $1}')
     actual=$(sha256sum "${TMP}/${IPK}" | awk '{print $1}')
     if [ -n "$expected" ] && [ "$expected" = "$actual" ]; then
