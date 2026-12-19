@@ -130,12 +130,6 @@ firewall/nft/tc объекты (чужие правила, Tachyon/Podcop/SQM н
    opkg remove luci-app-lan-traffic-guard
    ```
 
-## Ссылки
-
-- **Release**: <https://github.com/kzolotarev95/luci-app-lan-traffic-guard/releases/latest>
-- **Исходники**: <https://github.com/kzolotarev95/luci-app-lan-traffic-guard>
-- **SHA256SUMS**: в assets каждого Release.
-
 ## Структура
 
 ```text
