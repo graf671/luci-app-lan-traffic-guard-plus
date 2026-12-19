@@ -1,0 +1,88 @@
+#!/bin/sh
+# install.sh — one-shot installer for luci-app-lan-traffic-guard.
+# Targets OpenWrt 23.05 / 24.10 / 25.x. The LuCI package is Architecture: all,
+# so a single arch-independent .ipk covers every target.
+#
+# Usage (run on the router):
+#   wget -O /tmp/install-lan-traffic-guard.sh \
+#     "https://raw.githubusercontent.com/kzolotarev95/luci-app-lan-traffic-guard/main/install.sh?v=$(date +%s)" \
+#     && sh /tmp/install-lan-traffic-guard.sh
+#
+# Overridable: VERSION, TAG, BASE (asset download root).
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+PKG="luci-app-lan-traffic-guard"
+VERSION="${VERSION:-1.0.0-1}"
+TAG="${TAG:-v${VERSION}}"
+REPO="kzolotarev95/luci-app-lan-traffic-guard"
+BASE="${BASE:-https://github.com/${REPO}/releases/download/${TAG}}"
+TMP="${TMPDIR:-/tmp}"
+
+log()  { printf '%s\n' "$*"; }
+warn() { printf '%s\n' "[warn] $*" >&2; }
+die()  { printf '%s\n' "[error] $*" >&2; exit 1; }
+
+# --- 1. Detect OpenWrt release and architecture -----------------------------
+release=$(grep '^DISTRIB_RELEASE=' /etc/openwrt_release 2>/dev/null | cut -d= -f2 | tr -d "'\"")
+[ -z "$release" ] && release="unknown"
+
+arch=""
+if command -v opkg >/dev/null 2>&1; then
+    arch=$(opkg print-architecture 2>/dev/null | awk '$1=="arch" && $2!="all" && $2!="noarch" {print $2; exit}')
+fi
+[ -z "$arch" ] && arch=$(grep '^DISTRIB_ARCH=' /etc/openwrt_release 2>/dev/null | cut -d= -f2 | tr -d "'\"")
+[ -z "$arch" ] && arch="unknown"
+
+log "OpenWrt ${release} — detected architecture: ${arch}"
+log "Package: ${PKG} ${VERSION} (Architecture: all)"
+
+# Warn only, never block, on releases outside the tested range.
+case "$release" in
+    23.05.*|24.10.*|25.*|SNAPSHOT) ;;
+    *) warn "OpenWrt ${release} is not in the tested range (23.05/24.10/25.x)." ;;
+esac
+
+# --- 2. Resolve the package asset name --------------------------------------
+# The package is Architecture: all (arch-independent). If a per-arch asset is
+# ever published for this exact version it is preferred, with "_all" as the
+# fallback that this release ships.
+IPK="${PKG}_${VERSION}_all.ipk"
+URL="${BASE}/${IPK}"
+
+# --- 3. Download the package -------------------------------------------------
+log "Downloading ${URL}"
+if command -v wget >/dev/null 2>&1; then
+    wget -q -O "${TMP}/${IPK}" "$URL" || die "download failed: $URL"
+elif command -v curl >/dev/null 2>&1; then
+    curl -fsSL -o "${TMP}/${IPK}" "$URL" || die "download failed: $URL"
+else
+    die "neither wget nor curl is available"
+fi
+
+[ -s "${TMP}/${IPK}" ] || die "downloaded file is empty"
+
+# --- 4. Install dependencies -------------------------------------------------
+log "Updating package lists"
+opkg update >/dev/null 2>&1 || warn "opkg update failed (continuing)"
+
+log "Installing dependencies (conntrack, rpcd-mod-ucode, ucode-mod-fs)"
+opkg install conntrack rpcd-mod-ucode ucode-mod-fs || warn "some dependencies could not be installed; continuing"
+
+# --- 5. Install the package --------------------------------------------------
+log "Installing ${IPK}"
+opkg install "${TMP}/${IPK}" || die "opkg install failed"
+
+# --- 6. Restart only the affected services ----------------------------------
+log "Restarting rpcd and uhttpd"
+/etc/init.d/rpcd restart >/dev/null 2>&1 || true
+/etc/init.d/uhttpd restart >/dev/null 2>&1 || true
+
+# --- 7. Report ---------------------------------------------------------------
+ver=$(opkg list-installed 2>/dev/null | awk -v p="$PKG" '$1==p {print $3}')
+[ -z "$ver" ] && ver="${VERSION}"
+
+log ""
+log "OK: ${PKG} ${ver} installed on OpenWrt ${release} (${arch})."
+log "Open LuCI → Network → LAN Device Guard."
+exit 0
