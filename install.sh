@@ -121,17 +121,7 @@ if [ "$PM" = apk ]; then
     else
         PKG_TMP="${TMP}/lan-traffic-guard-ipk"
         rm -rf "$PKG_TMP"; mkdir -p "$PKG_TMP"
-        [ "$(dd if="${TMP}/${IPK}" bs=8 count=1 2>/dev/null)" = "!<arch>" ] || die "apk cannot install IPK: invalid archive"
-        off=8
-        while :; do
-            hdr=$(dd if="${TMP}/${IPK}" bs=1 skip="$off" count=60 2>/dev/null)
-            [ "${#hdr}" -eq 60 ] || break
-            name=$(printf '%s' "$hdr" | cut -c1-16 | tr -d ' ' | tr -d '/')
-            size=$(printf '%s' "$hdr" | cut -c49-58 | tr -d ' ')
-            [ -n "$size" ] || die "invalid IPK member"
-            dd if="${TMP}/${IPK}" bs=1 skip=$((off + 60)) count="$size" of="$PKG_TMP/$name" 2>/dev/null || die "IPK extraction failed"
-            off=$((off + 60 + size + size % 2))
-        done
+        tar -xzf "${TMP}/${IPK}" -C "$PKG_TMP" || die "IPK extraction failed"
         tar -xzf "$PKG_TMP/data.tar.gz" -C / || die "IPK data extraction failed"
         /etc/init.d/lan-device-guard enable 2>/dev/null || true
         /etc/init.d/lan-device-guard start 2>/dev/null || true
