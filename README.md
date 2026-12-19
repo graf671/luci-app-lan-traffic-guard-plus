@@ -1,4 +1,15 @@
-# luci-app-lan-traffic-guard
+# LAN Traffic Guard for LuCI
+
+[![Release](https://img.shields.io/github/v/release/kzolotarev95/luci-app-lan-traffic-guard?display_name=tag&sort=semver&color=167c80)](https://github.com/kzolotarev95/luci-app-lan-traffic-guard/releases/latest)
+[![OpenWrt](https://img.shields.io/badge/OpenWrt-23.05%20%7C%2024.10%20%7C%2025.x-00a86b)](https://openwrt.org/)
+[![License](https://img.shields.io/badge/license-GPL--2.0--or--later-555)](LICENSE)
+
+Управляйте устройствами LAN прямо из LuCI. Блокируйте клиента по MAC и IPv4,
+ограничивайте download и сохраняйте контроль даже при прозрачном прокси.
+
+**Сеть → Контроль устройств LAN**
+
+![LAN Traffic Guard](assets/lan-device-guard.png)
 
 LuCI-модуль для OpenWrt (23.05 / 24.10 / 25.x): блокировка и ограничение
 скорости (download) устройств локальной сети по MAC-адресу и IPv4, с защитой
@@ -24,6 +35,16 @@ LuCI-модуль для OpenWrt (23.05 / 24.10 / 25.x): блокировка и
   общая ошибка tc) вместо молчаливого отказа.
 - Состояние переживает reboot (init-скрипт переприменяет `tc`), а конфиг
   лимитов объявлен conffile и не затирается при обновлении пакета.
+
+## Интерфейс
+
+Страница показывает клиентов, состояние блокировки, счётчик отброшенных пакетов
+и лимит скорости в одной таблице.
+
+<p>
+  <img src="assets/lan-device-guard-focus.png" alt="Таблица устройств LAN" width="49%">
+  <img src="assets/lan-device-guard.png" alt="Состояние LAN Traffic Guard в LuCI" width="49%">
+</p>
 
 ## UI-пример
 
