@@ -1,13 +1,17 @@
+<div align="center">
+
 # LAN Traffic Guard for LuCI
 
 [![Release](https://img.shields.io/github/v/release/kzolotarev95/luci-app-lan-traffic-guard?display_name=tag&sort=semver&color=167c80)](https://github.com/kzolotarev95/luci-app-lan-traffic-guard/releases/latest)
 [![OpenWrt](https://img.shields.io/badge/OpenWrt-23.05%20%7C%2024.10%20%7C%2025.x-00a86b)](https://openwrt.org/)
 [![License](https://img.shields.io/badge/license-GPL--2.0--or--later-555)](LICENSE)
 
-Управляйте устройствами LAN прямо из LuCI. Блокируйте клиента по MAC и IPv4,
+Управляйте устройствами LAN прямо из LuCI. Блокируйте клиента по MAC и IPv4,<br>
 ограничивайте download и сохраняйте контроль даже при прозрачном прокси.
 
 **Сеть → Контроль устройств LAN**
+
+</div>
 
 ![LAN Traffic Guard](assets/lan-traffic-guard-banner.png)
 
