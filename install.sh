@@ -107,7 +107,20 @@ fi
 # --- 5. Install the package --------------------------------------------------
 log "Installing ${IPK}"
 if [ "$PM" = apk ]; then
-    apk add --allow-untrusted "${TMP}/${IPK}" || die "apk install failed"
+    if apk add --allow-untrusted "${TMP}/${IPK}"; then
+        :
+    elif command -v ar >/dev/null 2>&1; then
+        PKG_TMP="${TMP}/lan-traffic-guard-ipk"
+        rm -rf "$PKG_TMP"
+        mkdir -p "$PKG_TMP"
+        (cd "$PKG_TMP" && ar x "${TMP}/${IPK}") || die "apk install failed and IPK extraction failed"
+        tar -xzf "$PKG_TMP/data.tar.gz" -C / || die "IPK data extraction failed"
+        tar -xzf "$PKG_TMP/control.tar.gz" -C "$PKG_TMP" 2>/dev/null || true
+        /etc/init.d/lan-device-guard enable 2>/dev/null || true
+        /etc/init.d/lan-device-guard start 2>/dev/null || true
+    else
+        die "apk cannot install IPK and ar is unavailable"
+    fi
 else
     opkg install "${TMP}/${IPK}" || die "opkg install failed"
 fi
