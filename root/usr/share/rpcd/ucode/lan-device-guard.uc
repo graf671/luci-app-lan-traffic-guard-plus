@@ -284,11 +284,44 @@ function dropped_counters() {
 	return counters;
 }
 
+// Named counter objects, separate from the block/HTB rules.
+function traffic_counters() {
+	let r = run('nft -j list table inet lan_guard_accounting');
+	let counters = {};
+	if (r.rc != 0)
+		return counters;
+	let data;
+	try { data = json(r.out); } catch (e) { return counters; }
+	for (let it in (data?.nftables || [])) {
+		let c = it?.counter;
+		if (type(c) != 'object' || type(c.name) != 'string')
+			continue;
+		let m = match(c.name, /^(rx|tx)_([0-9a-f]{12})$/);
+		if (!m || (type(c.bytes) != 'int' && type(c.bytes) != 'double') || c.bytes < 0)
+			continue;
+		if (!counters[m[2]])
+			counters[m[2]] = {};
+		counters[m[2]][m[1]] = c.bytes;
+	}
+	return counters;
+}
+
+function reset_traffic(args) {
+	let hex = norm_mac(args?.mac);
+	if (!hex)
+		return fail('reset_traffic', UBUS_STATUS_INVALID_ARGUMENT, 'invalid_mac', 'Invalid MAC address');
+	let r = run('/usr/libexec/lan-traffic-accounting reset ' + hex);
+	if (r.rc != 0)
+		return fail('reset_traffic', UBUS_STATUS_UNKNOWN_ERROR, 'counter_reset_failed', 'Counter reset failed', r.out);
+	return { ok: true };
+}
+
 function list() {
 	let clients = read_clients();
 	let limits = read_limits();
 	let rules = firewall_rules();
 	let drops = dropped_counters();
+	let traffic = traffic_counters();
 	let blocked = {};
 	let out = [];
 
@@ -302,7 +335,9 @@ function list() {
 			hostname: c.hostname,
 			blocked: !!blocked[hex],
 			limit: (limits[hex] && limits[hex].rate) || 0,
-			dropped: drops[hex] || 0
+			dropped: drops[hex] || 0,
+			rx_bytes: traffic[hex]?.rx,
+			tx_bytes: traffic[hex]?.tx
 		});
 	}
 
@@ -520,6 +555,10 @@ function set_limit(args) {
 }
 
 const methods = {
+	reset_traffic: {
+		args: { mac: 'string' },
+		call: function(request) { return reset_traffic(request.args); }
+	},
 	list: {
 		call: function() {
 			return list();

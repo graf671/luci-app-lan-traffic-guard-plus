@@ -28,6 +28,12 @@ var callUnblock = rpc.declare({
 	params: [ 'mac' ]
 });
 
+var callResetTraffic = rpc.declare({
+	object: 'luci.lan-traffic-guard',
+	method: 'reset_traffic',
+	params: [ 'mac' ]
+});
+
 var callSetLimit = rpc.declare({
 	object: 'luci.lan-traffic-guard',
 	method: 'set_limit',
@@ -65,7 +71,7 @@ var CSS =
 	'#lan-guard-table td.cbi-section-actions{white-space:nowrap}' +
 	'#lan-guard-table th,#lan-guard-table td{padding:.55em .7em;vertical-align:middle}' +
 	'.lan-guard-rate{display:grid;grid-template-columns:6em 7em;align-items:center;gap:.3em}' +
-	'.lan-guard-rate select{width:6em;min-width:6em}' +
+	'.lan-guard-rate select{width:auto;min-width:6em}' +
 	'.lan-guard-rate .cbi-button{width:auto;min-width:7em;text-align:center}' +
 	'@media(max-width:900px){' +
 	'.lan-guard-dashboard{grid-template-columns:repeat(2,minmax(8em,1fr))}' +
@@ -84,7 +90,7 @@ function formatRate(rate) {
 	if (!rate || rate <= 0)
 		return _('No limit');
 
-	if (rate < 1024)
+	if (rate < 1024 || rate % 1024 !== 0)
 		return '%d %s'.format(rate, _('kbit/s'));
 
 	return '%d %s'.format(rate / 1024, _('Mbit/s'));
@@ -113,26 +119,21 @@ function unwrapStatus(value) {
 	return {};
 }
 
-function nearestRate(rate) {
-	if (!rate || rate <= 0)
-		return 0;
+function exactRate(rate) {
+	rate = Number(rate);
+	return Number.isFinite(rate) && rate >= 0 && rate <= 1000000 && Math.floor(rate) === rate ? rate : 0;
+}
 
-	for (var i = 0; i < RATES.length; i++)
-		if (RATES[i] === rate)
-			return rate;
-
-	var best = RATES[0], bd = Infinity;
-
-	for (var j = 0; j < RATES.length; j++) {
-		var d = Math.abs(RATES[j] - rate);
-
-		if (d < bd) {
-			bd = d;
-			best = RATES[j];
-		}
+function formatBytes(bytes) {
+	if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0)
+		return '—';
+	var units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+	var i = 0;
+	while (bytes >= 1024 && i < units.length - 1) {
+		bytes /= 1024;
+		i++;
 	}
-
-	return best;
+	return (i ? bytes.toFixed(2) : String(bytes)) + ' ' + _(units[i]);
 }
 
 function statusBadge(client) {
@@ -169,6 +170,7 @@ return view.extend({
 				E('th', { 'class': 'th', 'data-title': _('MAC address') }, _('MAC address')),
 				E('th', { 'class': 'th', 'data-title': _('Status') }, _('Status')),
 				E('th', { 'class': 'th lan-guard-num', 'data-title': _('Packets') }, _('Packets')),
+				E('th', { 'class': 'th', 'data-title': _('Traffic since reboot') }, _('Traffic since reboot')),
 				E('th', { 'class': 'th', 'data-title': _('Rate limit') }, _('Rate limit')),
 				E('th', { 'class': 'th cbi-section-actions' })
 			]),
@@ -179,7 +181,7 @@ return view.extend({
 
 		poll.add(function() { return self.refresh(); }, 5);
 
-		var stats = E('div', { 'class': 'lan-guard-dashboard' }, [
+		var stats = this.stats = E('div', { 'class': 'lan-guard-dashboard' }, [
 			E('div', { 'class': 'lan-guard-stat' }, [ E('strong', {}, String(this.statusData.clients || 0)), E('span', {}, _('Devices')) ]),
 			E('div', { 'class': 'lan-guard-stat' }, [ E('strong', {}, String(this.statusData.blocked || 0)), E('span', {}, _('Blocked')) ]),
 			E('div', { 'class': 'lan-guard-stat' }, [ E('strong', {}, String(this.statusData.limited || 0)), E('span', {}, _('Rate limited')) ]),
@@ -197,7 +199,12 @@ return view.extend({
 		var self = this;
 
 		return callList().then(function(clients) {
-			self.renderRows(unwrapClients(clients));
+			var list = unwrapClients(clients);
+			self.renderRows(list);
+			if (self.stats && self.stats.children) {
+				var counts = [list.length, list.filter(function(c) { return c.blocked; }).length, list.filter(function(c) { return c.limit > 0; }).length];
+				counts.forEach(function(n, i) { self.stats.children[i].children[0].textContent = String(n); });
+			}
 		}).catch(function(err) {
 			ui.addNotification(null, E('p', [ _('Failed to load devices.'), ' ', String(err.message || err) ]));
 		});
@@ -257,7 +264,7 @@ return view.extend({
 
 		if (rows.length === 0)
 			rows = [ E('tr', { 'class': 'tr placeholder' },
-				E('td', { 'class': 'td', 'colspan': 7 },
+				E('td', { 'class': 'td', 'colspan': 8 },
 					E('em', {}, _('There are no LAN clients right now.')))) ];
 
 		dom.content(this.tableBody, rows);
@@ -274,8 +281,30 @@ return view.extend({
 			E('td', { 'class': 'td', 'data-title': _('MAC address') }, E('code', client.mac || '-')),
 			E('td', { 'class': 'td', 'data-title': _('Status') }, statusBadge(client)),
 			E('td', { 'class': 'td lan-guard-num', 'data-title': _('Packets') }, String(client.dropped || 0)),
+			E('td', { 'class': 'td', 'data-title': _('Traffic since reboot') }, self.renderTraffic(client)),
 			E('td', { 'class': 'td lan-guard-rate-cell', 'data-title': _('Rate limit') }, self.renderRate(client)),
 			E('td', { 'class': 'td cbi-section-actions' }, self.renderAction(client))
+		]);
+	},
+
+	renderTraffic: function(client) {
+		var self = this;
+		var reset = E('button', {
+			'type': 'button', 'class': 'cbi-button',
+			'click': function() {
+				reset.disabled = true;
+				return callResetTraffic(client.mac).then(function(res) {
+					if (res && res.ok) return self.refreshOne(client.mac);
+					self.notifyError(res);
+				}).catch(function(err) { self.notifyError(err); })
+				.finally(function() { reset.disabled = false; });
+			}
+		}, _('Reset traffic'));
+		reset.disabled = typeof client.rx_bytes !== 'number' || typeof client.tx_bytes !== 'number';
+		return E('div', {}, [
+			E('div', {}, _('Received') + ': ' + formatBytes(client.rx_bytes)),
+			E('div', {}, _('Sent') + ': ' + formatBytes(client.tx_bytes)),
+			reset
 		]);
 	},
 
@@ -283,6 +312,8 @@ return view.extend({
 		var self = this;
 		var mac = client.mac;
 		var value = this.selectValue(client);
+		var rates = RATES.slice();
+		if (rates.indexOf(value) < 0) rates.push(value);
 
 		var select = E('select', {
 			'class': 'cbi-input-select',
@@ -293,9 +324,11 @@ return view.extend({
 				if (mac)
 					self.pendingLimits[mac] = +ev.target.value;
 			}
-		}, RATES.map(function(rate) {
-			return E('option', { 'value': String(rate), 'selected': (rate === value) }, formatRate(rate));
+		}, rates.map(function(rate) {
+			return E('option', { 'value': String(rate) }, formatRate(rate));
 		}));
+		// Boolean attributes must not be set to false: presence means true in HTML.
+		select.value = String(value);
 
 		var apply = E('button', {
 			'type': 'button',
@@ -303,14 +336,15 @@ return view.extend({
 			'click': function() { self.applyLimit(client, +select.value); }
 		}, _('Apply'));
 
-		return E('div', { 'class': 'lan-guard-rate' }, [ select, apply ]);
+		return E('div', { 'class': 'lan-guard-rate' }, [ select, apply,
+			E('strong', { 'style': 'grid-column:1/-1' }, _('Configured limit') + ': ' + formatRate(exactRate(client.limit))) ]);
 	},
 
 	selectValue: function(client) {
 		if (client && client.mac && this.pendingLimits && this.pendingLimits[client.mac] !== undefined)
 			return this.pendingLimits[client.mac];
 
-		return nearestRate(client.limit);
+		return exactRate(client.limit);
 	},
 
 	renderAction: function(client) {

@@ -5,7 +5,7 @@
 #
 # Usage (run on the router):
 #   wget -O /tmp/uninstall-lan-traffic-guard.sh \
-#     "https://raw.githubusercontent.com/kzolotarev95/luci-app-lan-traffic-guard/main/uninstall.sh?v=$(date +%s)" \
+#     "https://raw.githubusercontent.com/graf671/luci-app-lan-traffic-guard-plus/main/uninstall.sh?v=$(date +%s)" \
 #     && sh /tmp/uninstall-lan-traffic-guard.sh
 #
 # SPDX-License-Identifier: GPL-2.0-or-later

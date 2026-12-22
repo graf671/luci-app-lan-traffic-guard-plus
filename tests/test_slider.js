@@ -198,6 +198,7 @@ function buildView() {
 	var state = {
 		clients: [],
 		setLimitCalls: [],
+		resetCalls: [],
 		setLimitError: null,
 		notifications: []
 	};
@@ -213,6 +214,12 @@ function buildView() {
 			if (c)
 				c.limit = rate;
 			return Promise.resolve({ ok: true });
+		}
+		if (method === 'reset_traffic') {
+			state.resetCalls.push(args[0]);
+			var c = state.clients.find(function(x){return x.mac === args[0];});
+			if(c) { c.rx_bytes = 0; c.tx_bytes = 0; }
+			return Promise.resolve({ok:true});
 		}
 		if (method === 'list')
 			return Promise.resolve({ clients: state.clients.map(function(c) { return Object.assign({}, c); }) });
@@ -270,10 +277,7 @@ function getControlsForRow(tr) {
 }
 
 function selectedValue(select) {
-	for (var i = 0; i < select.children.length; i++)
-		if (select.children[i].selected)
-			return select.children[i].getAttribute('value');
-	return null;
+	return select.value;
 }
 
 function flush() {
@@ -408,4 +412,29 @@ test('select is a native LuCI control with an accessible Apply button', function
 		assert.equal(opts[i].getAttribute('value'), String(RATES[i]));
 		assert.equal(opts[i].textContent, optionText(RATES[i]));
 	}
+});
+
+test('all configured values including non-presets are shown exactly', function() {
+	var b = buildView();
+	b.state.clients = [0,64,512,2048,16384,1500].map(function(rate,i) {return {mac:'00:11:22:33:44:0'+i,ip:'192.168.2.'+(10+i),limit:rate};});
+	b.view.render([{clients:b.state.clients}, {tc_available:true}]);
+	b.state.clients.forEach(function(c) {
+		var control = getControlsForRow(b.view.rows[c.mac].tr);
+		assert.equal(control.select.value,String(c.limit));
+		assert.ok(control.select.children.every(function(o){return !o.selected;}));
+	});
+});
+test('RX and TX are shown independently and reset uses only the target MAC', async function() {
+	var b = buildView();
+	var c = {mac:'00:11:22:33:44:55',ip:'192.168.2.50',limit:512,rx_bytes:1048576,tx_bytes:1024};
+	b.state.clients=[c];
+	b.view.render([{clients:[c]}, {tc_available:true}]);
+	var tr=b.view.rows[c.mac].tr;
+	assert.match(tr.textContent,/Received: 1.00 MiB/);
+	assert.match(tr.textContent,/Sent: 1.00 KiB/);
+	var traffic=tr.children.find(function(td){return td.getAttribute('data-title')==='Traffic since reboot';});
+	traffic.children[0].children[2].click();
+	await flush();
+	assert.deepEqual(b.state.resetCalls,[c.mac]);
+	assert.match(b.view.rows[c.mac].tr.textContent,/Received: 0 B/);
 });

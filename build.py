@@ -11,7 +11,7 @@ import gzip
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PKG = "luci-app-lan-traffic-guard"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 RELEASE = "1"
 OUT = os.path.join(ROOT, f"{PKG}_{VERSION}-{RELEASE}_all.ipk")
 
@@ -140,12 +140,12 @@ def _add_value(data, index, key_id, val_id, val_bytes):
 
 CONTROL = f"""Package: {PKG}
 Version: {VERSION}-{RELEASE}
-Depends: libc, rpcd-mod-ucode, ucode-mod-fs, conntrack
+Depends: libc, rpcd-mod-ucode, ucode-mod-fs, conntrack, nftables-json
 Section: luci
 Priority: optional
 Architecture: all
 Maintainer: LAN Traffic Guard Authors
-Description: LuCI app to block and rate-limit LAN clients
+Description: LAN Traffic Guard Plus: device limits and volatile RX/TX counters
 """
 
 # /etc/config/lan_device_guard must survive opkg upgrade unchanged, so it is
@@ -230,6 +230,11 @@ def build_ipk():
     print(f"lmo: {n} entries -> {os.path.getsize(lmo_path)} bytes")
 
     files = [
+        (os.path.join(ROOT, "LICENSE"), "./usr/share/doc/lan-traffic-guard/LICENSE", 0o644),
+        (os.path.join(ROOT, "root/etc/init.d/lan-traffic-accounting"),
+         "./etc/init.d/lan-traffic-accounting", 0o755),
+        (os.path.join(ROOT, "root/usr/libexec/lan-traffic-accounting"),
+         "./usr/libexec/lan-traffic-accounting", 0o755),
         (os.path.join(ROOT, "root/etc/config/lan_device_guard"),
          "./etc/config/lan_device_guard", 0o644),
         (os.path.join(ROOT, "root/etc/init.d/lan-device-guard"),

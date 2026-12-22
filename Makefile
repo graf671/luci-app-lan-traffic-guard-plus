@@ -7,9 +7,9 @@
 
 include $(TOPDIR)/rules.mk
 
-LUCI_TITLE:=LAN Device Guard (block and rate-limit LAN clients)
+LUCI_TITLE:=LAN Traffic Guard Plus (limits and RX/TX counters)
 LUCI_PKGARCH:=all
-LUCI_DEPENDS:=+rpcd-mod-ucode +ucode-mod-fs +conntrack
+LUCI_DEPENDS:=+rpcd-mod-ucode +ucode-mod-fs +conntrack +nftables-json
 
 include ../../luci.mk
 

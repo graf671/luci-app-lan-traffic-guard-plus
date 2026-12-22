@@ -76,3 +76,42 @@ msgstr "В локальной сети сейчас нет клиентов."
 
 msgid "Rate limiting is disabled because the \"tc\" package is not installed. Install \"tc-full\" and \"kmod-sched-core\" to enable it."
 msgstr "Ограничение скорости отключено, так как не установлен пакет «tc». Установите «tc-full» и «kmod-sched-core» для включения."
+
+msgid "Traffic since reboot"
+msgstr "Трафик с перезагрузки"
+
+msgid "Received"
+msgstr "Получено"
+
+msgid "Sent"
+msgstr "Отправлено"
+
+msgid "Reset traffic"
+msgstr "Сбросить трафик"
+
+msgid "Configured limit"
+msgstr "Заданный лимит"
+
+msgid "B"
+msgstr "Б"
+
+msgid "KiB"
+msgstr "КиБ"
+
+msgid "MiB"
+msgstr "МиБ"
+
+msgid "GiB"
+msgstr "ГиБ"
+
+msgid "TiB"
+msgstr "ТиБ"
+
+msgid "Packets"
+msgstr "Пакеты"
+
+msgid "Devices"
+msgstr "Устройства"
+
+msgid "Donate"
+msgstr "Поддержать"

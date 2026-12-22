@@ -1,149 +1,35 @@
-<div align="center">
+# LAN Traffic Guard Plus for OpenWrt
 
-# LAN Traffic Guard for LuCI
+Форк [LAN Traffic Guard](https://github.com/kzolotarev95/luci-app-lan-traffic-guard) автора kzolotarev95. Лицензия GPL-2.0-or-later; исходный механизм блокировки и tc/HTB сохранён.
 
-[![Release](https://img.shields.io/github/v/release/kzolotarev95/luci-app-lan-traffic-guard?display_name=tag&sort=semver&color=167c80)](https://github.com/kzolotarev95/luci-app-lan-traffic-guard/releases/latest)
-[![OpenWrt](https://img.shields.io/badge/OpenWrt-23.05%20%7C%2024.10%20%7C%2025.x-00a86b)](https://openwrt.org/)
-[![License](https://img.shields.io/badge/license-GPL--2.0--or--later-555)](LICENSE)
+## Версия 1.1.0-1 (тестовая)
 
-Управляйте устройствами LAN прямо из LuCI. Блокируйте клиента по MAC и IPv4,<br>
-ограничивайте download и сохраняйте контроль даже при прозрачном прокси.
+- Исправлена установка значения native select: заданный лимит устанавливается через DOM value, а не boolean-атрибуты. Нестандартные значения не округляются до пресета.
+- Под полем выбора всегда виден **заданный** лимит, отдельно от ещё не применённого выбора.
+- В строке каждого клиента: получено (RX), отправлено (TX), сброс обоих счётчиков. Обновление каждые 5 секунд. Нет графиков, общей суммы или текущей скорости.
+- Учёт IPv4 в отдельной таблице nftables `inet lan_guard_accounting`: LAN-вход до TPROXY, но после существующей блокировки; LAN-выход в postrouting, включая локально сгенерированные ответы прокси. TX по MAC, RX по IPv4, сопоставленному с MAC по DHCP/ARP. Поддержка новых клиентов каждые 10 секунд через procd; счётчики именованные, переживают смену правил, но не перезагрузку или удаление таблицы.
+- Статистика не записывается во flash. Настройки UCI, существующие блокировки и download-лимиты сохраняются как раньше.
+- Учёт включает IP-заголовки и локальный обмен с роутером, не является точным измерением интернет-тарификации. RX считается до финального tc, поэтому может включать пакеты, отброшенные позднее. Мостовой LAN-LAN трафик, IPv6 и потоки, обходящие hooks через flow/hardware offload, не учитываются полностью. Новые устройства могут иметь задержку появления; при недоступности счётчиков показывается «—», а не ноль.
+- Архитектурно совместимо с TPROXY (Mihomo/SingBoxPlus): не меняет чужие nft-таблицы, марки, маршруты, DNS, qdisc. Реальный прогон с этими прокси и nft/ucode на OpenWrt ещё требуется.
 
-**Сеть → Контроль устройств LAN**
-
-</div>
-
-![LAN Traffic Guard](assets/lan-traffic-guard-banner.png)
-
-LuCI-модуль для OpenWrt (23.05 / 24.10 / 25.x): блокировка и ограничение
-скорости (download) устройств локальной сети по MAC-адресу и IPv4, с защитой
-от обхода через прозрачный прокси (Tachyon / TProxy).
-
-Страница находится в меню **Сеть → Контроль устройств LAN**
-(`Network → LAN Device Guard`).
-
-<p align="center">
-  <img src="assets/lan-device-guard.jpg" alt="Страница LAN Traffic Guard в LuCI" width="100%">
-</p>
-
----
-
-## Возможности
-
-- Список клиентов LAN (hostname, IPv4, MAC) из DHCP-lease (`/tmp/dhcp.leases`)
-  и таблицы соседей ядра (`ip neigh`); автообновление без перезагрузки страницы.
-- **Блокировка / разблокировка** устройства одной кнопкой.
-- **Ограничение скорости** (download) через `tc`/HTB + `u32` по dst IP; нативный
-  выпадающий список `<select>` с пресетами
-  `Без ограничения / 64 / 128 / 256 / 512 кбит/с / 1 / 2 / 4 / 8 / 16 Мбит/с`.
-  Кнопка **Применить** отправляет ровно один `set_limit` числом.
-- **Защита от обхода прокси** (см. ниже) — блокировка работает и для трафика,
-  перенаправляемого Tachyon/TProxy.
-- Точные ошибки в UI (нет интерфейса / нет `tc-full` / нет HTB / нет u32 /
-  общая ошибка tc) вместо молчаливого отказа.
-- Состояние переживает reboot (init-скрипт переприменяет `tc`), а конфиг
-  лимитов объявлен conffile и не затирается при обновлении пакета.
-
-## Интерфейс
-
-Страница показывает клиентов, состояние блокировки, счётчик отброшенных пакетов
-и лимит скорости в одной таблице.
-
-
-## UI-пример
-
-| Имя хоста | IP-адрес | MAC-адрес | Состояние | Отброшено | Ограничение скорости | |
-|---|---|---|---|---|---|---|
-| my-pc | 192.168.2.106 | `70:cf:49:a0:e5:97` | РАЗРЕШЁН | 0 | `Без ограничения ▾` | Применить · Заблокировать |
-| phone | 192.168.2.167 | `be:94:23:58:34:9a` | ЗАБЛОКИРОВАН | 88 | `64 кбит/с ▾` | Применить · Разблокировать |
-
-Выпадающий список — нативный `<select class="cbi-input-select">` с опциями
-`Без ограничения / 64 / 128 / 256 / 512 кбит/с / 1 / 2 / 4 / 8 / 16 Мбит/с`.
-
-## Совместимость
-
-| OpenWrt | Статус | Примечание |
-|---|---|---|
-| **24.10.x** | ✅ **проверено вживую** | Полный on-device прогон на Cudy WBR3000UAX, LuCI 25.292 |
-| **23.05** | ⚠️ ожидается PASS (анализ, не реальный тест) | идентичный маппинг типов аргументов rpcd/ucode |
-| **25.x** | ⚠️ ожидается PASS (анализ, не реальный тест) | rpcd master == 25.x, стабильные LuCI JS API |
-
-Пакет — `Architecture: all` (только скрипты, без бинарных файлов), поэтому один
-`.ipk` покрывает все версии и архитектуры.
-
-## Установка
-
-Одна команда (на роутере):
+## Сборка и установка
 
 ```sh
-wget -O /tmp/install-lan-traffic-guard.sh "https://raw.githubusercontent.com/kzolotarev95/luci-app-lan-traffic-guard/main/install.sh?v=$(date +%s)" && sh /tmp/install-lan-traffic-guard.sh
+python3 build.py
+sha256sum luci-app-lan-traffic-guard_1.1.0-1_all.ipk > SHA256SUMS
+node --test tests/test_slider.js
+python3 tests/test_accounting.py
 ```
 
-Скрипт сам определяет архитектуру (`opkg print-architecture`), скачивает
-подходящий `.ipk` из GitHub Release, ставит зависимости, устанавливает пакет и
-перезапускает `rpcd`/`uhttpd`.
+Имя пакета оставлено `luci-app-lan-traffic-guard`, чтобы обновлять установленную версию без конфликтов файлов и без удаления конфигурации. IPK для OpenWrt с opkg; настоящая APK-сборка не включена. Перед обновлением сохраните `/etc/config/lan_device_guard` и `/etc/config/firewall`. Установка только после проверки и согласия администратора.
 
-## Удаление
+Скачайте IPK и SHA256SUMS из репозитория, проверьте контрольную сумму, затем установите через opkg. Скрипт install.sh проверяет SHA256 и делает резервную копию UCI. Не удаляйте старый пакет перед обновлением. После обновления обновите LuCI с Ctrl+F5.
 
-Одна команда (на роутере):
+## Проверка на тестовом роутере
 
-```sh
-wget -O /tmp/uninstall-lan-traffic-guard.sh "https://raw.githubusercontent.com/kzolotarev95/luci-app-lan-traffic-guard/main/uninstall.sh?v=$(date +%s)" && sh /tmp/uninstall-lan-traffic-guard.sh
-```
-
-Скрипт сохраняет backup конфига, удаляет пакет и чистит **только собственные**
-firewall/nft/tc объекты (чужие правила, Tachyon/Podcop/SQM не трогает), затем
-перезапускает `rpcd`/`uhttpd` и показывает путь rollback.
+См. [tests/ACCOUNTING.md](tests/ACCOUNTING.md). Тесты на хосте не заменяют реальный тест nftables и TPROXY.
 
 
-## Зависимости
+## Источник
 
-Обязательные (в `Depends` пакета): `libc`, `rpcd-mod-ucode`, `ucode-mod-fs`,
-`conntrack`.
-
-Для ограничения скорости (опционально, graceful degradation): `tc-full`
-(или `tc-tiny`) + `kmod-sched-core`. Без них блокировка работает, а выбор
-скорости возвращает точную ошибку `tc_missing`.
-
-## Proxy bypass (Tachyon / TProxy / Podcop и его форки.)
-
-Обычное UCI-правило `src lan DROP` ложится в fw4 `forward_lan` (FORWARD hook,
-только TCP/UDP) и не блокирует трафик, который прозрачный прокси (Tachyon,
-`tproxy 127.0.0.1:1602`) перенаправляет в PREROUTING (приоритет −90) до FORWARD.
-
-Модуль ставит отдельную таблицу `inet lan_traffic_guard` с цепочкой
-`block_prerouting` на приоритете **−190** — выше Tachyon (−90) и fw4 dstnat
-(−100). Правила на L2 (`ether saddr <mac>`) и L3 (`ip saddr <ip>`) отбрасывают и
-прямой, и проксируемый трафик (TCP/UDP/DNS/QUIC), а `conntrack -D` рвёт
-установленные и flow-offload сессии. Цепочка ограничена `iifname <lan>`, поэтому
-собственный трафик прокси, loopback и другие интерфейсы не затрагиваются.
-
-## Rollback
-
-1. **На устройство**: `unblock` + `set_limit 0` восстанавливают клиента.
-2. **Пакет**: `uninstall.sh` (см. выше) — сохраняет backup конфига и чистит только своё.
-3. **Ручной**:
-
-   ```sh
-   /usr/libexec/lan-device-guard uninstall
-   opkg remove luci-app-lan-traffic-guard
-   ```
-
-## Структура
-
-```text
-Makefile
-build.py                                                          # сборка ipk + .lmo
-install.sh                                                        # установка одной командой
-uninstall.sh                                                      # удаление + безопасный cleanup
-htdocs/luci-static/resources/view/lan-device-guard/devices.js     # фронтенд
-root/etc/config/lan_device_guard                                  # UCI-конфиг лимитов (conffile)
-root/etc/init.d/lan-device-guard                                  # переприменение tc на boot
-root/usr/libexec/lan-device-guard                                 # tc/HTB + fw + conntrack + uninstall
-root/usr/share/luci/menu.d/luci-app-lan-traffic-guard.json        # пункт меню Сеть
-root/usr/share/rpcd/acl.d/luci-app-lan-traffic-guard.json         # ACL (только нужные ubus-методы)
-root/usr/share/rpcd/ucode/lan-device-guard.uc                     # rpcd backend (ubus)
-po/ru/lan-device-guard.po                                         # русский перевод
-tests/                                                            # автотесты
-```
-
+Исходная документация и история проекта: https://github.com/kzolotarev95/luci-app-lan-traffic-guard.

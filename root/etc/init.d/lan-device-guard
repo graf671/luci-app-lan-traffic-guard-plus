@@ -14,6 +14,7 @@ log_err() {
 }
 
 start() {
+	/etc/init.d/lan-traffic-accounting start
 	local out rc
 	out=$(/usr/libexec/lan-device-guard apply 2>&1); rc=$?
 	[ "$rc" -eq 0 ] || log_err "$rc" "$out"
@@ -25,6 +26,7 @@ start() {
 }
 
 stop() {
+	/etc/init.d/lan-traffic-accounting stop
 	/usr/libexec/lan-device-guard clear 2>/dev/null
 }
 

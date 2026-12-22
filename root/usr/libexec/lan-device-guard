@@ -277,6 +277,9 @@ uninstall_del_rule() {
 # foreign SQM/QoS qdisc (teardown only removes an `htb 1: root`).
 uninstall() {
 	local iface
+	/etc/init.d/lan-traffic-accounting stop 2>/dev/null
+	/etc/init.d/lan-traffic-accounting disable 2>/dev/null
+	/usr/libexec/lan-traffic-accounting clear
 
 	# 1. our own firewall rules only
 	config_load firewall

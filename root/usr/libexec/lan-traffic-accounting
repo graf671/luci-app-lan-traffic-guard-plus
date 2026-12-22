@@ -1,0 +1,91 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Volatile IPv4 LAN accounting. Only owns inet lan_guard_accounting.
+TABLE=lan_guard_accounting
+STATE=/tmp/lan-guard-accounting
+iface() {
+    local dev
+    dev=$(ubus call network.interface.lan status 2>/dev/null | jsonfilter -q -e '@.l3_device')
+    [ -n "$dev" ] || dev=$(uci -q get network.lan.device)
+    [ -n "$dev" ] || dev=br-lan
+    case "$dev" in *[!a-zA-Z0-9_.:-]*) return 1;; esac
+    ip link show dev "$dev" >/dev/null 2>&1 || return 1
+    printf '%s\n' "$dev"
+}
+# Prefer a live neighbour for each IPv4 address, then fall back to DHCP.
+# Strict validation also makes the generated nft batch safe to parse.
+clients() {
+    {
+        ip -4 neigh show dev "$1" | awk '{
+            for(i=1;i<NF;i++) if($i=="lladdr") {print $1, $(i+1); break}
+        }'
+        awk -v now="$(date +%s)" '$1==0 || $1>now {print $3,$2}' /tmp/dhcp.leases 2>/dev/null
+    } | awk '
+        function validip(ip, a,i) {
+            if(split(ip,a,".")!=4) return 0
+            for(i=1;i<=4;i++) if(a[i]!~/^[0-9]+$/ || a[i]+0>255) return 0
+            return 1
+        }
+        {
+            mac=tolower($2)
+            if(mac !~ /^[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]$/ || !validip($1) || seen[$1]++) next
+            print $1,mac
+        }' | sort
+}
+sync() {
+    local dev rows batch old ip mac hex d
+    dev=$(iface) || return 1
+    rows=$(clients "$dev")
+    batch=$(mktemp /tmp/lan-guard-accounting.XXXXXX) || return 1
+    old=$(cat "$STATE" 2>/dev/null)
+    if nft list table inet "$TABLE" >/dev/null 2>&1; then
+        [ "$old" = "$dev
+$rows" ] && { rm -f "$batch"; return 0; }
+    else
+        printf 'add table inet %s\n' "$TABLE" >> "$batch"
+        printf 'add chain inet %s tx { type filter hook prerouting priority -185; policy accept; }\n' "$TABLE" >> "$batch"
+        printf 'add chain inet %s rx { type filter hook postrouting priority 110; policy accept; }\n' "$TABLE" >> "$batch"
+    fi
+    printf 'flush chain inet %s tx\nflush chain inet %s rx\n' "$TABLE" "$TABLE" >> "$batch"
+    # Named counters survive rule rebuilds and address changes.
+    for mac in $(printf '%s\n' "$rows" | awk '{print $2}' | sort -u); do
+        hex=$(printf '%s' "$mac" | tr -d :)
+        for d in rx tx; do
+            nft list counter inet "$TABLE" "${d}_$hex" >/dev/null 2>&1 ||
+                printf 'add counter inet %s %s_%s\n' "$TABLE" "$d" "$hex" >> "$batch"
+        done
+        printf 'add rule inet %s tx iifname "%s" meta nfproto ipv4 ether saddr %s counter name tx_%s\n' "$TABLE" "$dev" "$mac" "$hex" >> "$batch"
+    done
+    printf '%s\n' "$rows" | while read -r ip mac; do
+        [ -n "$ip" ] && [ -n "$mac" ] || continue
+        hex=$(printf '%s' "$mac" | tr -d :)
+        printf 'add rule inet %s rx oifname "%s" ip daddr %s counter name rx_%s\n' "$TABLE" "$dev" "$ip" "$hex"
+    done >> "$batch"
+    if nft -f "$batch"; then
+        printf '%s\n%s\n' "$dev" "$rows" > "$STATE"
+        rm -f "$batch"
+        return 0
+    fi
+    rm -f "$batch"
+    return 1
+}
+case "$1" in
+    monitor)
+        trap 'exit 0' TERM INT
+        while :; do
+            sync || logger -t lan-traffic-accounting 'Could not reconcile IPv4 counters'
+            sleep 10
+        done
+        ;;
+    reset)
+        case "$2" in ????????????) ;; *) exit 2;; esac
+        case "$2" in *[!0-9a-f]*) exit 2;; esac
+        nft reset counter inet "$TABLE" "rx_$2" >/dev/null || exit 1
+        nft reset counter inet "$TABLE" "tx_$2" >/dev/null
+        ;;
+    clear)
+        nft delete table inet "$TABLE" 2>/dev/null || true
+        rm -f "$STATE"
+        ;;
+    *) exit 2;;
+esac
