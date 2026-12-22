@@ -1,0 +1,39 @@
+name: Build OpenWrt 25.12 APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - build_apk.py
+      - build.py
+      - root/**
+      - htdocs/**
+      - po/**
+      - .github/workflows/build-apk.yml
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test LuCI frontend and accounting
+        run: |
+          node --test tests/test_slider.js
+          python3 tests/test_accounting.py
+      - name: Build native APK with apk-tools 3
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src alpine:3.23 sh -ec '
+            apk add --no-cache python3
+            apk --version
+            python3 build_apk.py
+          '
+      - name: Upload package and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: LAN-Traffic-Guard-Plus-OpenWrt-25.12
+          path: |
+            luci-app-lan-traffic-guard-*.apk
+            SHA256SUMS.apk
+          if-no-files-found: error
