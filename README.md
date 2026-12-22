@@ -2,7 +2,9 @@
 
 Форк [LAN Traffic Guard](https://github.com/kzolotarev95/luci-app-lan-traffic-guard) автора kzolotarev95. Лицензия GPL-2.0-or-later; исходный механизм блокировки и tc/HTB сохранён.
 
-## Версия 1.1.0-1 (тестовая)
+## Версия 1.1.0-2 (тестовая)
+
+Добавлены обязательные зависимости tc-full и kmod-sched-core: исправлена неполная установка, обнаруженная на OpenWrt 25.12.6.
 
 - Исправлена установка значения native select: заданный лимит устанавливается через DOM value, а не boolean-атрибуты. Нестандартные значения не округляются до пресета.
 - Под полем выбора всегда виден **заданный** лимит, отдельно от ещё не применённого выбора.
@@ -16,14 +18,14 @@
 
 ```sh
 python3 build.py
-sha256sum luci-app-lan-traffic-guard_1.1.0-1_all.ipk > SHA256SUMS
+sha256sum luci-app-lan-traffic-guard_1.1.0-2_all.ipk > SHA256SUMS
 node --test tests/test_slider.js
 python3 tests/test_accounting.py
 ```
 
 Имя пакета оставлено `luci-app-lan-traffic-guard`, чтобы обновлять установленную версию без конфликтов файлов и без удаления конфигурации. IPK для OpenWrt с opkg; нативный APK v3 для OpenWrt 25.12 с apk. Оба пакета архитектурно независимы. APK собран GitHub Actions с apk-tools 3; он не подписан официальным ключом OpenWrt. Перед обновлением сохраните `/etc/config/lan_device_guard` и `/etc/config/firewall`. Установка только после проверки и согласия администратора.
 
-Скачайте соответствующий пакет из репозитория и проверьте SHA256SUMS (IPK) или SHA256SUMS.apk (APK). Для APK: `apk add --allow-untrusted ./luci-app-lan-traffic-guard-1.1.0-r1.apk` после проверки контрольной суммы. Для IPK: opkg install. Скрипт install.sh автоматически выбирает apk/opkg, проверяет SHA256 и делает резервную копию UCI и firewall. Не удаляйте старый пакет перед обновлением. После обновления обновите LuCI с Ctrl+F5.
+Скачайте соответствующий пакет из репозитория и проверьте SHA256SUMS (IPK) или SHA256SUMS.apk (APK). Для APK: `apk add --allow-untrusted ./luci-app-lan-traffic-guard-1.1.0-r2.apk` после проверки контрольной суммы. Для IPK: opkg install. Скрипт install.sh автоматически выбирает apk/opkg, проверяет SHA256 и делает резервную копию UCI и firewall. Не удаляйте старый пакет перед обновлением. После обновления обновите LuCI с Ctrl+F5.
 
 ## Проверка на тестовом роутере
 

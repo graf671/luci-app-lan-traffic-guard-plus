@@ -5,11 +5,11 @@ set -eu
 command -v sha256sum >/dev/null || { echo "sha256sum required"; exit 1; }
 if command -v apk >/dev/null 2>&1; then
     PM=apk
-    PKG=luci-app-lan-traffic-guard-1.1.0-r1.apk
+    PKG=luci-app-lan-traffic-guard-1.1.0-r2.apk
     SUM=SHA256SUMS.apk
 elif command -v opkg >/dev/null 2>&1; then
     PM=opkg
-    PKG=luci-app-lan-traffic-guard_1.1.0-1_all.ipk
+    PKG=luci-app-lan-traffic-guard_1.1.0-2_all.ipk
     SUM=SHA256SUMS
 else
     echo "Unsupported package manager"
@@ -35,6 +35,10 @@ if [ "$PM" = apk ]; then
     apk add --allow-untrusted "$TMP/$PKG"
 else
     opkg install "$TMP/$PKG"
+fi
+if ! command -v tc >/dev/null 2>&1 || ! tc -V >/dev/null 2>&1; then
+    echo "Installation incomplete: tc unavailable. Install tc-full and kmod-sched-core from matching OpenWrt feeds." >&2
+    exit 1
 fi
 /etc/init.d/rpcd restart
 echo "Installed. Refresh LuCI (Ctrl+F5)."
