@@ -1,0 +1,52 @@
+name: Publish LAN Traffic Guard Plus 1.1.0-r2
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/release-r2.yml
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e9bf9972bcc8c26f2032cf53ac65b5085449ea74
+          persist-credentials: false
+      - name: Verify published binaries
+        run: |
+          sha256sum -c SHA256SUMS.apk
+          sha256sum -c SHA256SUMS
+      - name: Publish public prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag=v1.1.0-r2
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; not overwriting."
+            exit 0
+          fi
+          cat > /tmp/release-notes.md <<'NOTES'
+          ## LAN Traffic Guard Plus 1.1.0-r2
+
+          - Fixed missing tc-full / kmod-sched-core dependencies, reported on OpenWrt 25.12.6.
+          - Correct configured speed-limit display, per-device cumulative RX/TX counters, manual reset and automatic refresh.
+          - Russian translation. Existing UCI configuration is retained on upgrade.
+          - APK for OpenWrt 25.12 with apk; IPK for older versions using opkg. Verify the matching SHA256 checksum before installing. The APK is not signed with an official OpenWrt key.
+          - Counters reset on reboot. IPv4 only; offloaded traffic may bypass accounting.
+          - Tested with host unit tests and user-reported tc operation on 25.12.6; full TPROXY/Mihomo/SingBoxPlus integration testing is still pending.
+          - GPL-2.0-or-later; corresponding source is available in this release's source archive. Original author: kzolotarev95.
+
+          Установка: выберите APK или IPK по пакетному менеджеру роутера. Обновляйте поверх старой версии, предварительно сохранив конфигурацию. Не удаляйте старый пакет.
+          NOTES
+          gh release create "$tag" \
+            luci-app-lan-traffic-guard-1.1.0-r2.apk \
+            luci-app-lan-traffic-guard_1.1.0-2_all.ipk \
+            SHA256SUMS.apk SHA256SUMS \
+            --target e9bf9972bcc8c26f2032cf53ac65b5085449ea74 \
+            --title "LAN Traffic Guard Plus 1.1.0-r2" \
+            --prerelease --notes-file /tmp/release-notes.md

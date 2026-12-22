@@ -2,7 +2,13 @@
 
 Форк [LAN Traffic Guard](https://github.com/kzolotarev95/luci-app-lan-traffic-guard) автора kzolotarev95. Лицензия GPL-2.0-or-later; исходный механизм блокировки и tc/HTB сохранён.
 
-## Версия 1.1.0-2 (тестовая)
+## Скачать 1.1.0-r2
+
+- [APK — OpenWrt 25.12 и новее (apk)](https://github.com/graf671/luci-app-lan-traffic-guard-plus/raw/e9bf9972bcc8c26f2032cf53ac65b5085449ea74/luci-app-lan-traffic-guard-1.1.0-r2.apk) · [SHA256](https://github.com/graf671/luci-app-lan-traffic-guard-plus/blob/e9bf9972bcc8c26f2032cf53ac65b5085449ea74/SHA256SUMS.apk)
+- [IPK — OpenWrt с opkg](https://github.com/graf671/luci-app-lan-traffic-guard-plus/raw/e9bf9972bcc8c26f2032cf53ac65b5085449ea74/luci-app-lan-traffic-guard_1.1.0-2_all.ipk) · [SHA256](https://github.com/graf671/luci-app-lan-traffic-guard-plus/blob/e9bf9972bcc8c26f2032cf53ac65b5085449ea74/SHA256SUMS)
+- [GitHub Releases](https://github.com/graf671/luci-app-lan-traffic-guard-plus/releases)
+
+## Версия 1.1.0-r2 (тестовая)
 
 Добавлены обязательные зависимости tc-full и kmod-sched-core: исправлена неполная установка, обнаруженная на OpenWrt 25.12.6.
 
