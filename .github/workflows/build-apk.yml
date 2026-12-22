@@ -34,6 +34,6 @@ jobs:
         with:
           name: LAN-Traffic-Guard-Plus-OpenWrt-25.12
           path: |
-            luci-app-lan-traffic-guard-*.apk
+            luci-app-lan-traffic-guard-1.1.0-r2.apk
             SHA256SUMS.apk
           if-no-files-found: error

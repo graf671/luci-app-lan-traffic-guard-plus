@@ -12,7 +12,7 @@ import gzip
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PKG = "luci-app-lan-traffic-guard"
 VERSION = "1.1.0"
-RELEASE = "1"
+RELEASE = "2"
 OUT = os.path.join(ROOT, f"{PKG}_{VERSION}-{RELEASE}_all.ipk")
 
 PLURAL_HEADER = ("nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : "
@@ -140,7 +140,7 @@ def _add_value(data, index, key_id, val_id, val_bytes):
 
 CONTROL = f"""Package: {PKG}
 Version: {VERSION}-{RELEASE}
-Depends: libc, rpcd-mod-ucode, ucode-mod-fs, conntrack, nftables-json
+Depends: libc, rpcd-mod-ucode, ucode-mod-fs, conntrack, nftables-json, tc-full, kmod-sched-core
 Section: luci
 Priority: optional
 Architecture: all

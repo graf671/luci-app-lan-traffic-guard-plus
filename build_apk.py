@@ -75,7 +75,7 @@ def main():
             "origin": NAME,
             "url": "https://github.com/graf671/luci-app-lan-traffic-guard-plus",
             "maintainer": "LAN Traffic Guard Authors",
-            "depends": "libc rpcd-mod-ucode ucode-mod-fs conntrack nftables-json",
+            "depends": "libc rpcd-mod-ucode ucode-mod-fs conntrack nftables-json tc-full kmod-sched-core",
             "tags": "openwrt:section=luci",
         }
         cmd = [APK, "mkpkg"]
