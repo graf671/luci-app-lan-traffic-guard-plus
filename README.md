@@ -2,7 +2,7 @@
 
 Форк [LAN Traffic Guard](https://github.com/kzolotarev95/luci-app-lan-traffic-guard) автора kzolotarev95. Лицензия GPL-2.0-or-later; исходный механизм блокировки и tc/HTB сохранён.
 
-## Скачать 1.1.0-r3
+## Скачать стабильную версию 1.1.0-r3
 
 - [APK — OpenWrt 25.12 (apk)](https://github.com/graf671/luci-app-lan-traffic-guard-plus/releases/download/v1.1.0-r3/luci-app-lan-traffic-guard-1.1.0-r3.apk) · [SHA256](https://github.com/graf671/luci-app-lan-traffic-guard-plus/releases/download/v1.1.0-r3/SHA256SUMS.apk)
 - [IPK — OpenWrt с opkg](https://github.com/graf671/luci-app-lan-traffic-guard-plus/releases/download/v1.1.0-r3/luci-app-lan-traffic-guard_1.1.0-3_all.ipk) · [SHA256](https://github.com/graf671/luci-app-lan-traffic-guard-plus/releases/download/v1.1.0-r3/SHA256SUMS)
@@ -15,6 +15,8 @@ wget -O /tmp/ltg-install.sh https://raw.githubusercontent.com/graf671/luci-app-l
 ```
 
 ## Версия 1.1.0-r3
+
+Пользователь подтвердил работу обновлённого интерфейса на роутере с OpenWrt 25.12.6.
 
 - «Сохранить» и «Сохранить и применить» применяют все изменённые лимиты устройства через существующий RPC, который сразу записывает и применяет их. Они не применяют чужие изменения LuCI.
 - «Сбросить» возвращает несохранённый выбор к сохранённым значениям, не сбрасывая счётчики или действующие лимиты.
@@ -31,7 +33,7 @@ wget -O /tmp/ltg-install.sh https://raw.githubusercontent.com/graf671/luci-app-l
 - Учёт IPv4 в отдельной таблице nftables `inet lan_guard_accounting`: LAN-вход до TPROXY, но после существующей блокировки; LAN-выход в postrouting, включая локально сгенерированные ответы прокси. TX по MAC, RX по IPv4, сопоставленному с MAC по DHCP/ARP. Поддержка новых клиентов каждые 10 секунд через procd; счётчики именованные, переживают смену правил, но не перезагрузку или удаление таблицы.
 - Статистика не записывается во flash. Настройки UCI, существующие блокировки и download-лимиты сохраняются как раньше.
 - Учёт включает IP-заголовки и локальный обмен с роутером, не является точным измерением интернет-тарификации. RX считается до финального tc, поэтому может включать пакеты, отброшенные позднее. Мостовой LAN-LAN трафик, IPv6 и потоки, обходящие hooks через flow/hardware offload, не учитываются полностью. Новые устройства могут иметь задержку появления; при недоступности счётчиков показывается «—», а не ноль.
-- По результатам пользовательской проверки r2 на втором роутере (25 декабря 2026 г.) совместимость с Mihomo, XRay, sing-box и TPROXY подтверждена. r3 меняет интерфейс, а не механизм учёта и ограничения. Отдельная проверка SingBoxPlus и новых кнопок на роутере ещё требуется.
+- По результатам пользовательской проверки r2 на втором роутере (25 декабря 2026 г.) совместимость с Mihomo, XRay, sing-box и TPROXY подтверждена. r3 меняет интерфейс, а не механизм учёта и ограничения. Совместимость с приложением SingBoxPlus отдельно не проверялась.
 
 ## Сборка и установка
 
