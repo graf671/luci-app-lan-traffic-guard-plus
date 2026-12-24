@@ -5,17 +5,17 @@ set -eu
 command -v sha256sum >/dev/null || { echo "sha256sum required"; exit 1; }
 if command -v apk >/dev/null 2>&1; then
     PM=apk
-    PKG=luci-app-lan-traffic-guard-1.1.0-r2.apk
+    PKG=luci-app-lan-traffic-guard-1.1.0-r3.apk
     SUM=SHA256SUMS.apk
 elif command -v opkg >/dev/null 2>&1; then
     PM=opkg
-    PKG=luci-app-lan-traffic-guard_1.1.0-2_all.ipk
+    PKG=luci-app-lan-traffic-guard_1.1.0-3_all.ipk
     SUM=SHA256SUMS
 else
     echo "Unsupported package manager"
     exit 1
 fi
-BASE=https://raw.githubusercontent.com/graf671/luci-app-lan-traffic-guard-plus/main
+BASE=https://github.com/graf671/luci-app-lan-traffic-guard-plus/releases/download/v1.1.0-r3
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 fetch() {

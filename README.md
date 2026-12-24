@@ -2,13 +2,26 @@
 
 Форк [LAN Traffic Guard](https://github.com/kzolotarev95/luci-app-lan-traffic-guard) автора kzolotarev95. Лицензия GPL-2.0-or-later; исходный механизм блокировки и tc/HTB сохранён.
 
-## Скачать 1.1.0-r2
+## Скачать 1.1.0-r3
 
-- [APK — OpenWrt 25.12 и новее (apk)](https://github.com/graf671/luci-app-lan-traffic-guard-plus/raw/e9bf9972bcc8c26f2032cf53ac65b5085449ea74/luci-app-lan-traffic-guard-1.1.0-r2.apk) · [SHA256](https://github.com/graf671/luci-app-lan-traffic-guard-plus/blob/e9bf9972bcc8c26f2032cf53ac65b5085449ea74/SHA256SUMS.apk)
-- [IPK — OpenWrt с opkg](https://github.com/graf671/luci-app-lan-traffic-guard-plus/raw/e9bf9972bcc8c26f2032cf53ac65b5085449ea74/luci-app-lan-traffic-guard_1.1.0-2_all.ipk) · [SHA256](https://github.com/graf671/luci-app-lan-traffic-guard-plus/blob/e9bf9972bcc8c26f2032cf53ac65b5085449ea74/SHA256SUMS)
+- [APK — OpenWrt 25.12 (apk)](https://github.com/graf671/luci-app-lan-traffic-guard-plus/releases/download/v1.1.0-r3/luci-app-lan-traffic-guard-1.1.0-r3.apk) · [SHA256](https://github.com/graf671/luci-app-lan-traffic-guard-plus/releases/download/v1.1.0-r3/SHA256SUMS.apk)
+- [IPK — OpenWrt с opkg](https://github.com/graf671/luci-app-lan-traffic-guard-plus/releases/download/v1.1.0-r3/luci-app-lan-traffic-guard_1.1.0-3_all.ipk) · [SHA256](https://github.com/graf671/luci-app-lan-traffic-guard-plus/releases/download/v1.1.0-r3/SHA256SUMS)
 - [GitHub Releases](https://github.com/graf671/luci-app-lan-traffic-guard-plus/releases)
 
-## Версия 1.1.0-r2 (тестовая)
+### Установка и обновление
+
+```sh
+wget -O /tmp/ltg-install.sh https://raw.githubusercontent.com/graf671/luci-app-lan-traffic-guard-plus/main/install.sh && sh /tmp/ltg-install.sh
+```
+
+## Версия 1.1.0-r3
+
+- «Сохранить» и «Сохранить и применить» применяют все изменённые лимиты устройства через существующий RPC, который сразу записывает и применяет их. Они не применяют чужие изменения LuCI.
+- «Сбросить» возвращает несохранённый выбор к сохранённым значениям, не сбрасывая счётчики или действующие лимиты.
+- Убран неуместный выпадающий пункт глобального применения без проверки. Ошибочные изменения остаются для повторной попытки.
+- Ссылка поддержки оригинального автора kzolotarev95 сохранена и явно подписана.
+
+## Версия 1.1.0-r2
 
 Добавлены обязательные зависимости tc-full и kmod-sched-core: исправлена неполная установка, обнаруженная на OpenWrt 25.12.6.
 
@@ -18,20 +31,20 @@
 - Учёт IPv4 в отдельной таблице nftables `inet lan_guard_accounting`: LAN-вход до TPROXY, но после существующей блокировки; LAN-выход в postrouting, включая локально сгенерированные ответы прокси. TX по MAC, RX по IPv4, сопоставленному с MAC по DHCP/ARP. Поддержка новых клиентов каждые 10 секунд через procd; счётчики именованные, переживают смену правил, но не перезагрузку или удаление таблицы.
 - Статистика не записывается во flash. Настройки UCI, существующие блокировки и download-лимиты сохраняются как раньше.
 - Учёт включает IP-заголовки и локальный обмен с роутером, не является точным измерением интернет-тарификации. RX считается до финального tc, поэтому может включать пакеты, отброшенные позднее. Мостовой LAN-LAN трафик, IPv6 и потоки, обходящие hooks через flow/hardware offload, не учитываются полностью. Новые устройства могут иметь задержку появления; при недоступности счётчиков показывается «—», а не ноль.
-- Архитектурно совместимо с TPROXY (Mihomo/SingBoxPlus): не меняет чужие nft-таблицы, марки, маршруты, DNS, qdisc. Реальный прогон с этими прокси и nft/ucode на OpenWrt ещё требуется.
+- По результатам пользовательской проверки r2 на втором роутере (25 декабря 2026 г.) совместимость с Mihomo, XRay, sing-box и TPROXY подтверждена. r3 меняет интерфейс, а не механизм учёта и ограничения. Отдельная проверка SingBoxPlus и новых кнопок на роутере ещё требуется.
 
 ## Сборка и установка
 
 ```sh
 python3 build.py
-sha256sum luci-app-lan-traffic-guard_1.1.0-2_all.ipk > SHA256SUMS
+sha256sum luci-app-lan-traffic-guard_1.1.0-3_all.ipk > SHA256SUMS
 node --test tests/test_slider.js
 python3 tests/test_accounting.py
 ```
 
 Имя пакета оставлено `luci-app-lan-traffic-guard`, чтобы обновлять установленную версию без конфликтов файлов и без удаления конфигурации. IPK для OpenWrt с opkg; нативный APK v3 для OpenWrt 25.12 с apk. Оба пакета архитектурно независимы. APK собран GitHub Actions с apk-tools 3; он не подписан официальным ключом OpenWrt. Перед обновлением сохраните `/etc/config/lan_device_guard` и `/etc/config/firewall`. Установка только после проверки и согласия администратора.
 
-Скачайте соответствующий пакет из репозитория и проверьте SHA256SUMS (IPK) или SHA256SUMS.apk (APK). Для APK: `apk add --allow-untrusted ./luci-app-lan-traffic-guard-1.1.0-r2.apk` после проверки контрольной суммы. Для IPK: opkg install. Скрипт install.sh автоматически выбирает apk/opkg, проверяет SHA256 и делает резервную копию UCI и firewall. Не удаляйте старый пакет перед обновлением. После обновления обновите LuCI с Ctrl+F5.
+Скачайте соответствующий пакет из репозитория и проверьте SHA256SUMS (IPK) или SHA256SUMS.apk (APK). Для APK: `apk add --allow-untrusted ./luci-app-lan-traffic-guard-1.1.0-r3.apk` после проверки контрольной суммы. Для IPK: opkg install. Скрипт install.sh автоматически выбирает apk/opkg, проверяет SHA256 и делает резервную копию UCI и firewall. Не удаляйте старый пакет перед обновлением. После обновления обновите LuCI с Ctrl+F5.
 
 ## Проверка на тестовом роутере
 

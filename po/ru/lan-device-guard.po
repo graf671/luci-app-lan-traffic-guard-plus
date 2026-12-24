@@ -115,3 +115,18 @@ msgstr "Устройства"
 
 msgid "Donate"
 msgstr "Поддержать"
+
+msgid "Thank you"
+msgstr "Сказать спасибо"
+
+msgid "Support original author"
+msgstr "Поддержать автора оригинала"
+
+msgid "Device is no longer online."
+msgstr "Устройство больше не в сети."
+
+msgid "No pending limit changes."
+msgstr "Нет несохранённых изменений ограничений."
+
+msgid "Limits saved and applied."
+msgstr "Ограничения сохранены и применены."

@@ -156,7 +156,8 @@ return view.extend({
 
 		this.tcAvailable = !!unwrapStatus(data[1]).tc_available;
 		this.statusData = unwrapStatus(data[1]);
-		this.pendingLimits = {};
+		this.pendingLimits = Object.create(null);
+		this.saving = false;
 		this.rows = {};
 		this.focused = false;
 
@@ -185,7 +186,7 @@ return view.extend({
 			E('div', { 'class': 'lan-guard-stat' }, [ E('strong', {}, String(this.statusData.clients || 0)), E('span', {}, _('Devices')) ]),
 			E('div', { 'class': 'lan-guard-stat' }, [ E('strong', {}, String(this.statusData.blocked || 0)), E('span', {}, _('Blocked')) ]),
 			E('div', { 'class': 'lan-guard-stat' }, [ E('strong', {}, String(this.statusData.limited || 0)), E('span', {}, _('Rate limited')) ]),
-			E('a', { 'class': 'lan-guard-stat lan-guard-donate', 'href': 'https://donate.zks95.ugnss.ru/donate', 'target': '_blank', 'rel': 'noreferrer' }, [ E('strong', {}, _('Сказать спасибо')), E('span', {}, _('Donate')) ])
+			E('a', { 'class': 'lan-guard-stat lan-guard-donate', 'href': 'https://donate.zks95.ugnss.ru/donate', 'target': '_blank', 'rel': 'noopener noreferrer' }, [ E('strong', {}, _('Thank you')), E('span', {}, _('Support original author')) ])
 		]);
 
 		return E([], [
@@ -195,10 +196,86 @@ return view.extend({
 		]);
 	},
 
+	// These controls use the guard's immediate commit/apply RPC, not LuCI's
+	// global UCI apply (which could apply unrelated pending router changes).
+	handleSaveApply: function() {
+		return this.handleSave();
+	},
+
+	handleSave: function() {
+		var self = this;
+		if (this.saving)
+			return Promise.resolve(false);
+
+		var changes = Object.keys(this.pendingLimits).map(function(mac) {
+			return { mac: mac, rate: self.pendingLimits[mac] };
+		});
+		if (!changes.length) {
+			ui.addNotification(null, E('p', _('No pending limit changes.')), 'info');
+			return Promise.resolve(true);
+		}
+		this.focused = false;
+		this.saving = true;
+		var ok = true;
+
+		return changes.reduce(function(chain, change) {
+			return chain.then(function() {
+				var entry = self.rows[change.mac];
+				if (!entry) {
+					self.notifyError(_('Device is no longer online.') + ' ' + change.mac);
+					ok = false;
+					return;
+				}
+				return self.commitLimit(entry.client, change.rate).then(function(success) {
+					if (!success) ok = false;
+				});
+			});
+		}, Promise.resolve()).finally(function() {
+			self.saving = false;
+			self.focused = false;
+		}).then(function() {
+			return self.refresh().then(function() {
+				if (ok)
+					ui.addNotification(null, E('p', _('Limits saved and applied.')), 'info');
+				return ok;
+			});
+		});
+	},
+
+	handleReset: function() {
+		if (this.saving)
+			return Promise.resolve(false);
+		this.pendingLimits = Object.create(null);
+		this.focused = false;
+		this.renderRows(Object.keys(this.rows).map(function(mac) {
+			return this.rows[mac].client;
+		}, this));
+		return this.refresh();
+	},
+
+	// No unchecked global UCI apply: both save actions intentionally commit
+	// and apply guard limits only. Reset discards unsaved selections.
+	addFooter: function() {
+		var readonly = !L.hasViewPermission();
+		return E('div', { 'class': 'cbi-page-actions' }, [
+			E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-apply important',
+				'disabled': readonly || null, 'click': ui.createHandlerFn(this, 'handleSaveApply') }, _('Save & Apply')),
+			' ',
+			E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-save',
+				'disabled': readonly || null, 'click': ui.createHandlerFn(this, 'handleSave') }, _('Save')),
+			' ',
+			E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-reset',
+				'disabled': readonly || null, 'click': ui.createHandlerFn(this, 'handleReset') }, _('Reset'))
+		]);
+	},
+
 	refresh: function() {
 		var self = this;
+		if (this.saving)
+			return Promise.resolve();
 
 		return callList().then(function(clients) {
+			if (self.saving) return;
 			var list = unwrapClients(clients);
 			self.renderRows(list);
 			if (self.stats && self.stats.children) {
@@ -321,8 +398,17 @@ return view.extend({
 			'focus': function() { self.focused = true; },
 			'blur': function() { self.focused = false; },
 			'change': function(ev) {
-				if (mac)
-					self.pendingLimits[mac] = +ev.target.value;
+				if (self.saving) {
+					ev.target.value = String(self.selectValue(client));
+					return;
+				}
+				if (mac) {
+					var rate = +ev.target.value;
+					if (rate === exactRate(client.limit))
+						delete self.pendingLimits[mac];
+					else
+						self.pendingLimits[mac] = rate;
+				}
 			}
 		}, rates.map(function(rate) {
 			return E('option', { 'value': String(rate) }, formatRate(rate));
@@ -403,10 +489,20 @@ return view.extend({
 
 	applyLimit: function(client, rate) {
 		var self = this;
+		if (this.saving)
+			return Promise.resolve(false);
+		this.saving = true;
+		return this.commitLimit(client, rate).finally(function() {
+			self.saving = false;
+		});
+	},
+
+	commitLimit: function(client, rate) {
+		var self = this;
 
 		if (rate > 0 && !client.ip) {
 			ui.addNotification(null, E('p', _('No IP address for this device.')));
-			return Promise.resolve();
+			return Promise.resolve(false);
 		}
 
 		return callSetLimit(client.mac, client.ip, rate).then(function(res) {
@@ -417,12 +513,14 @@ return view.extend({
 				client.limit = rate;
 				self.updateRow(client);
 
-				return self.refreshOne(client.mac);
+				return self.refreshOne(client.mac).then(function() { return true; });
 			}
 
 			self.notifyError(res);
+			return false;
 		}).catch(function(err) {
 			self.notifyError(err);
+			return false;
 		});
 	},
 

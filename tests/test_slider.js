@@ -148,7 +148,7 @@ function appendChildValue(el, c) {
 	if (typeof c === 'string' || typeof c === 'number')
 		el.appendChild(makeText(c));
 	else if (Array.isArray(c))
-		c.forEach(function(x) { if (x != null) el.appendChild(x); });
+		c.forEach(function(x) { appendChildValue(el, x); });
 	else
 		el.appendChild(c);
 }
@@ -247,13 +247,13 @@ function buildView() {
 				parent.appendChild(children);
 		}
 	};
-	var ui = { addNotification: function(title, content) { state.notifications.push({ title: title, content: content }); } };
+	var ui = { createHandlerFn: function(ctx, name) { return function() { return ctx[name](); }; }, addNotification: function(title, content) { state.notifications.push({ title: title, content: content }); } };
 	var poll = { add: function() {}, remove: function() {}, start: function() {}, stop: function() {} };
 	var identity = function(s) { return s; };
 
 	var src = fs.readFileSync(DEVICES_JS, 'utf8');
 	var factory = new Function('require', 'E', '_', 'L', 'view', 'dom', 'rpc', 'ui', 'poll', src);
-	var view = factory(function() {}, E, identity, identity, viewStub, dom, rpc, ui, poll);
+	var view = factory(function() {}, E, identity, { hasViewPermission: function() { return true; } }, viewStub, dom, rpc, ui, poll);
 
 	return { view: view, state: state };
 }
@@ -437,4 +437,76 @@ test('RX and TX are shown independently and reset uses only the target MAC', asy
 	await flush();
 	assert.deepEqual(b.state.resetCalls,[c.mac]);
 	assert.match(b.view.rows[c.mac].tr.textContent,/Received: 0 B/);
+});
+
+function batchFixture() {
+	var b = buildView();
+	b.state.clients = [
+		{ mac: '00:11:22:33:44:55', ip: '192.168.2.50', limit: 0 },
+		{ mac: '00:11:22:33:44:66', ip: '192.168.2.51', limit: 512 }
+	];
+	b.view.render([{ clients: b.state.clients }, { tc_available: true }]);
+	b.state.clients.forEach(function(c, i) {
+		var select = getControlsForRow(b.view.rows[c.mac].tr).select;
+		select.value = i ? '0' : '1024';
+		select.fire('change');
+	});
+	return b;
+}
+
+test('footer Save & Apply applies every changed device exactly once, including removing a limit', async function() {
+	var b = batchFixture();
+	var buttons = b.view.addFooter().children.filter(function(el) { return el.tagName === 'BUTTON'; });
+	assert.deepEqual(buttons.map(function(el) {return el.textContent;}), ['Save & Apply', 'Save', 'Reset']);
+	buttons[0].click();
+	await flush();
+	assert.deepEqual(b.state.setLimitCalls, [
+		['00:11:22:33:44:55', '192.168.2.50', 1024],
+		['00:11:22:33:44:66', '192.168.2.51', 0]
+	]);
+	assert.equal(Object.keys(b.view.pendingLimits).length, 0);
+});
+
+test('footer Save commits immediate limits and repeated clicks cannot duplicate writes', async function() {
+	var b = batchFixture();
+	var buttons = b.view.addFooter().children.filter(function(el) { return el.tagName === 'BUTTON'; });
+	buttons[1].click();
+	buttons[0].click();
+	await flush();
+	assert.equal(b.state.setLimitCalls.length, 2);
+	assert.equal(Object.keys(b.view.pendingLimits).length, 0);
+});
+
+test('footer Reset discards only pending selections without modifying limits or traffic', async function() {
+	var b = batchFixture();
+	var buttons = b.view.addFooter().children.filter(function(el) { return el.tagName === 'BUTTON'; });
+	buttons[2].click();
+	await flush();
+	assert.equal(b.state.setLimitCalls.length, 0);
+	assert.equal(b.state.resetCalls.length, 0);
+	assert.equal(Object.keys(b.view.pendingLimits).length, 0);
+	b.state.clients.forEach(function(c) {
+		assert.equal(getControlsForRow(b.view.rows[c.mac].tr).select.value, String(c.limit));
+	});
+});
+
+test('batch failures stay pending and can be retried', async function() {
+	var b = batchFixture();
+	b.state.setLimitError = {ok:false, error:'tc_failed'};
+	assert.equal(await b.view.handleSave(), false);
+	assert.equal(Object.keys(b.view.pendingLimits).length, 2);
+	assert.equal(b.state.notifications.length, 2);
+	b.state.setLimitError = null;
+	assert.equal(await b.view.handleSave(), true);
+	assert.equal(Object.keys(b.view.pendingLimits).length, 0);
+});
+
+test('selecting the original value removes pending change', async function() {
+	var b = batchFixture();
+	var c = b.state.clients[0];
+	var select = getControlsForRow(b.view.rows[c.mac].tr).select;
+	select.value = '0';
+	select.fire('change');
+	await b.view.handleSave();
+	assert.deepEqual(b.state.setLimitCalls, [['00:11:22:33:44:66', '192.168.2.51', 0]]);
 });
