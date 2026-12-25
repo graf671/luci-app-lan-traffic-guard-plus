@@ -14,7 +14,7 @@
 
 Монитор проверяет сеть каждые 10 секунд. Учитываются Wi-Fi станции на LAN, IPv4-соседи в состоянии REACHABLE и рост счётчика TX. DHCP-аренда сама по себе не подтверждает подключение. Через 90 секунд без подтверждения активности клиент может отображаться как отключённый, даже если он просто молчит. «Нет данных» означает отсутствие свежих сведений. Сведения о подключении хранятся в оперативной памяти.
 
-### Установка и обновление стабильной версии
+### Онлайн-установка и обновление до 1.1.0-r4 (тестовая версия)
 
 ```sh
 wget -O /tmp/ltg-install.sh https://raw.githubusercontent.com/graf671/luci-app-lan-traffic-guard-plus/main/install.sh && sh /tmp/ltg-install.sh
@@ -45,14 +45,14 @@ wget -O /tmp/ltg-install.sh https://raw.githubusercontent.com/graf671/luci-app-l
 
 ```sh
 python3 build.py
-sha256sum luci-app-lan-traffic-guard_1.1.0-3_all.ipk > SHA256SUMS
+sha256sum luci-app-lan-traffic-guard_1.1.0-4_all.ipk > SHA256SUMS
 node --test tests/test_slider.js
 python3 tests/test_accounting.py
 ```
 
 Имя пакета оставлено `luci-app-lan-traffic-guard`, чтобы обновлять установленную версию без конфликтов файлов и без удаления конфигурации. IPK для OpenWrt с opkg; нативный APK v3 для OpenWrt 25.12 с apk. Оба пакета архитектурно независимы. APK собран GitHub Actions с apk-tools 3; он не подписан официальным ключом OpenWrt. Перед обновлением сохраните `/etc/config/lan_device_guard` и `/etc/config/firewall`. Установка только после проверки и согласия администратора.
 
-Скачайте соответствующий пакет из репозитория и проверьте SHA256SUMS (IPK) или SHA256SUMS.apk (APK). Для APK: `apk add --allow-untrusted ./luci-app-lan-traffic-guard-1.1.0-r3.apk` после проверки контрольной суммы. Для IPK: opkg install. Скрипт install.sh автоматически выбирает apk/opkg, проверяет SHA256 и делает резервную копию UCI и firewall. Не удаляйте старый пакет перед обновлением. После обновления обновите LuCI с Ctrl+F5.
+Скачайте соответствующий пакет из репозитория и проверьте SHA256SUMS (IPK) или SHA256SUMS.apk (APK). Для APK: `apk add --allow-untrusted ./luci-app-lan-traffic-guard-1.1.0-r4.apk` после проверки контрольной суммы. Для IPK: opkg install. Скрипт install.sh автоматически выбирает apk/opkg, проверяет SHA256 и делает резервную копию UCI и firewall. Не удаляйте старый пакет перед обновлением. После обновления обновите LuCI с Ctrl+F5.
 
 ## Проверка на тестовом роутере
 
