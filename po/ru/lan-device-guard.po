@@ -130,3 +130,18 @@ msgstr "Нет несохранённых изменений ограничен�
 
 msgid "Limits saved and applied."
 msgstr "Ограничения сохранены и применены."
+
+msgid "Online"
+msgstr "В сети"
+
+msgid "Offline"
+msgstr "Не в сети"
+
+msgid "Status unknown"
+msgstr "Нет данных"
+
+msgid "First observed activity"
+msgstr "Первая замеченная активность"
+
+msgid "Wi-Fi connection time"
+msgstr "Время подключения к Wi-Fi"

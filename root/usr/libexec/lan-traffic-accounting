@@ -3,6 +3,7 @@
 # Volatile IPv4 LAN accounting. Only owns inet lan_guard_accounting.
 TABLE=lan_guard_accounting
 STATE=/tmp/lan-guard-accounting
+PRESENCE=/tmp/lan-guard-presence
 iface() {
     local dev
     dev=$(ubus call network.interface.lan status 2>/dev/null | jsonfilter -q -e '@.l3_device')
@@ -31,6 +32,56 @@ clients() {
             if(mac !~ /^[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]$/ || !validip($1) || seen[$1]++) next
             print $1,mac
         }' | sort
+}
+# Track sessions in RAM, independently of whether the LuCI page is open.
+presence() {
+    local dev now tmp port
+    dev=$(iface) || return 1
+    now=$(cut -d. -f1 /proc/uptime) || return 1
+    tmp=$(mktemp /tmp/lan-guard-presence.XXXXXX) || return 1
+    {
+        cat "$PRESENCE" 2>/dev/null
+        ip -4 neigh show dev "$dev" 2>/dev/null | awk '$NF=="REACHABLE" {
+            for(i=1;i<NF;i++) if($i=="lladdr") print "seen",$(i+1)
+        }'
+        nft list table inet "$TABLE" 2>/dev/null | awk '
+            $1=="counter" {mac=($2 ~ /^tx_/ ? substr($2,4) : "")}
+            mac!="" && $1=="packets" {print "tx",mac,$2; mac=""}'
+        if command -v iw >/dev/null 2>&1; then
+            for port in /sys/class/net/"$dev"/brif/* /sys/class/net/"$dev"; do
+                [ -d "/sys/class/net/${port##*/}/phy80211" ] || continue
+                iw dev "${port##*/}" station dump 2>/dev/null | awk '
+                    $1=="Station" {mac=$2; print "seen",mac}
+                    $1=="connected" && $2=="time:" && $3~/^[0-9]+$/ && mac!="" {print "wifi",mac,$3}'
+            done
+        fi
+    } | awk -v now="$now" '
+        {
+            m=tolower($2); gsub(/:/,"",m)
+            if(length(m)!=12 || m~/[^0-9a-f]/) next
+            ids[m]=1
+            if($1=="state") {start[m]=$3; last[m]=$4; packets[m]=$5; source[m]=$6}
+            if($1=="seen") live[m]=1
+            if($1=="wifi" && $3<=now) {wifi[m]=now-$3; live[m]=1}
+            if($1=="tx") {
+                if(m in packets && packets[m]>=0 && $3+0>packets[m]+0) live[m]=1
+                packets[m]=$3
+            }
+        }
+        END {
+            for(m in ids) {
+                if(m in wifi) {start[m]=wifi[m]; source[m]="wifi"}
+                else if(live[m] && (!(m in last) || now-last[m]>90 || start[m]<0)) {
+                    start[m]=now; source[m]="approx"
+                }
+                if(live[m]) last[m]=now
+                if(!(m in last) || now-last[m]>90) {
+                    if(!(m in packets) || packets[m]<0) continue
+                    start[m]=-1; last[m]=-1; source[m]="idle"
+                }
+                print "state",m,start[m],last[m],(m in packets ? packets[m] : -1),source[m],now
+            }
+        }' > "$tmp" && mv -f "$tmp" "$PRESENCE"
 }
 sync() {
     local dev rows batch old ip mac hex d
@@ -74,6 +125,7 @@ case "$1" in
         trap 'exit 0' TERM INT
         while :; do
             sync || logger -t lan-traffic-accounting 'Could not reconcile IPv4 counters'
+            presence
             sleep 10
         done
         ;;
@@ -85,7 +137,7 @@ case "$1" in
         ;;
     clear)
         nft delete table inet "$TABLE" 2>/dev/null || true
-        rm -f "$STATE"
+        rm -f "$STATE" "$PRESENCE"
         ;;
     *) exit 2;;
 esac

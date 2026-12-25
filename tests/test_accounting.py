@@ -23,4 +23,35 @@ class TestAccounting(unittest.TestCase):
             self.assertNotIn(' mark ',batch)
             for mac in ['invalid','aabbccddee0;','aabbccddee0A']:
                 self.assertEqual(subprocess.run(['sh',str(SCRIPT),'reset',mac],env=env).returncode,2)
+    def test_presence(self):
+        with tempfile.TemporaryDirectory() as td:
+            p=pathlib.Path(td)
+            script=SCRIPT.read_text().split('case "$1" in\n    monitor)')[0]
+            script=script.replace('PRESENCE=/tmp/lan-guard-presence','PRESENCE="$TEST_DIR/state"')
+            script=script.replace('now=$(cut -d. -f1 /proc/uptime)', 'now=$NOW')
+            script=script.replace('/sys/class/net/', '$TEST_DIR/')
+            (p/'br-lan/brif/wlan0').mkdir(parents=True)
+            (p/'wlan0/phy80211').mkdir(parents=True)
+            script+="""
+iface() { echo br-lan; }
+ip() { echo "192.168.1.5 lladdr aa:aa:aa:aa:aa:aa $NUD"; }
+nft() { printf 'counter tx_aaaaaaaaaaaa {\\n packets %s bytes 222\\n}\\n' "$TX"; }
+iw() { if [ -n "$WIFI" ]; then echo 'Station bb:bb:bb:bb:bb:bb (on wlan0)'; echo "connected time: $WIFI seconds"; fi; }
+presence
+"""
+            def sample(t, nud='STALE', tx=10, wifi=''):
+                env=dict(os.environ, TEST_DIR=td, NOW=str(t), NUD=nud, TX=str(tx), WIFI=str(wifi))
+                subprocess.run(['sh','-ec',script],env=env,check=True)
+                return {r.split()[1]:r.split() for r in (p/'state').read_text().splitlines()}
+            a='aaaaaaaaaaaa'
+            first=sample(100,wifi=30)
+            self.assertEqual(first[a][2],'-1')
+            self.assertEqual(first['bbbbbbbbbbbb'][2],'70')
+            self.assertEqual(first['bbbbbbbbbbbb'][5],'wifi')
+            self.assertEqual(sample(110,'REACHABLE')[a][2],'110')
+            self.assertEqual(sample(160,tx=12)[a][2],'110')
+            self.assertEqual(sample(230,tx=0)[a][2],'110')
+            self.assertEqual(sample(260,tx=0)[a][2],'-1')
+            self.assertEqual(sample(270,tx=1)[a][2],'270')
+
 if __name__=='__main__': unittest.main()

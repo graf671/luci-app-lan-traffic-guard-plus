@@ -510,3 +510,25 @@ test('selecting the original value removes pending change', async function() {
 	await b.view.handleSave();
 	assert.deepEqual(b.state.setLimitCalls, [['00:11:22:33:44:66', '192.168.2.51', 0]]);
 });
+
+test('online first, newest first, separate from blocking and pending rate', async function() {
+	var b = buildView();
+	b.state.clients = [
+		{mac:'aa', online:false, limit:0},
+		{mac:'bb', online:true, online_since:100, online_approx:true, limit:0},
+		{mac:'cc', online:true, online_since:200, blocked:true, limit:0},
+		{mac:'dd', limit:0}
+	];
+	b.view.render([b.state.clients, {}]);
+	assert.deepEqual(Object.keys(b.view.rows), ['cc','bb','aa','dd']);
+	assert.match(b.view.rows.cc.tr.textContent,/Online.*Blocked/);
+	assert.match(b.view.rows.bb.tr.textContent,/Online≈/);
+	assert.match(b.view.rows.aa.tr.textContent,/Offline/);
+	assert.match(b.view.rows.dd.tr.textContent,/Status unknown/);
+	b.view.pendingLimits.bb = 2048;
+	b.state.clients[0].online = true;
+	b.state.clients[0].online_since = 300;
+	await b.view.refresh();
+	assert.deepEqual(Object.keys(b.view.rows), ['aa','cc','bb','dd']);
+	assert.equal(getControlsForRow(b.view.rows.bb.tr).select.value, '2048');
+});

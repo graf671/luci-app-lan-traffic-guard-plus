@@ -8,7 +8,13 @@
 - [IPK — OpenWrt с opkg](https://github.com/graf671/luci-app-lan-traffic-guard-plus/releases/download/v1.1.0-r3/luci-app-lan-traffic-guard_1.1.0-3_all.ipk) · [SHA256](https://github.com/graf671/luci-app-lan-traffic-guard-plus/releases/download/v1.1.0-r3/SHA256SUMS)
 - [GitHub Releases](https://github.com/graf671/luci-app-lan-traffic-guard-plus/releases)
 
-### Установка и обновление
+### [Тестовая версия 1.1.0-r4](https://github.com/graf671/luci-app-lan-traffic-guard-plus/releases/tag/v1.1.0-r4)
+
+Активные устройства отмечены зелёным «В сети» и расположены сверху, начиная с последнего подключения. Блокировка и лимит показываются отдельно. Для Wi-Fi на самом роутере время берётся из `iw station dump`, если драйвер его сообщает. Знак ≈ означает время первой замеченной активности. Дата и время отображаются в часовом поясе браузера.
+
+Монитор проверяет сеть каждые 10 секунд. Учитываются Wi-Fi станции на LAN, IPv4-соседи в состоянии REACHABLE и рост счётчика TX. DHCP-аренда сама по себе не подтверждает подключение. Через 90 секунд без подтверждения активности клиент может отображаться как отключённый, даже если он просто молчит. «Нет данных» означает отсутствие свежих сведений. Сведения о подключении хранятся в оперативной памяти.
+
+### Установка и обновление стабильной версии
 
 ```sh
 wget -O /tmp/ltg-install.sh https://raw.githubusercontent.com/graf671/luci-app-lan-traffic-guard-plus/main/install.sh && sh /tmp/ltg-install.sh

@@ -316,12 +316,33 @@ function reset_traffic(args) {
 	return { ok: true };
 }
 
+function read_presence() {
+	let result = {};
+	let raw = readfile('/tmp/lan-guard-presence') || '';
+	let uptime = int(split(readfile('/proc/uptime') || '0', '.')[0]);
+	for (let line in split(raw, '\n')) {
+		let f = split(line, ' ');
+		if (length(f) != 7 || f[0] != 'state' || !match(f[1], /^[0-9a-f]{12}$/))
+			continue;
+		if (+f[6] > uptime || uptime - (+f[6]) > 35)
+			continue;
+		let online = +f[2] >= 0 && +f[2] <= uptime && +f[3] >= 0 && uptime - (+f[3]) <= 90;
+		result[f[1]] = {
+			online: online,
+			since: online ? time() - (uptime - (+f[2])) : null,
+			approx: f[5] != 'wifi'
+		};
+	}
+	return result;
+}
+
 function list() {
 	let clients = read_clients();
 	let limits = read_limits();
 	let rules = firewall_rules();
 	let drops = dropped_counters();
 	let traffic = traffic_counters();
+	let presence = read_presence();
 	let blocked = {};
 	let out = [];
 
@@ -334,6 +355,9 @@ function list() {
 			ip: c.ip,
 			hostname: c.hostname,
 			blocked: !!blocked[hex],
+			online: presence[hex]?.online,
+			online_since: presence[hex]?.since,
+			online_approx: presence[hex]?.approx,
 			limit: (limits[hex] && limits[hex].rate) || 0,
 			dropped: drops[hex] || 0,
 			rx_bytes: traffic[hex]?.rx,

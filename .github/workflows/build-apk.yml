@@ -31,16 +31,16 @@ jobs:
             apk --version
             python3 build_apk.py
           '
-          sha256sum luci-app-lan-traffic-guard_1.1.0-3_all.ipk > SHA256SUMS
+          sha256sum luci-app-lan-traffic-guard_1.1.0-4_all.ipk > SHA256SUMS
           sha256sum -c SHA256SUMS
           sha256sum -c SHA256SUMS.apk
       - name: Upload packages and checksums
         uses: actions/upload-artifact@v4
         with:
-          name: LAN-Traffic-Guard-Plus-1.1.0-r3
+          name: LAN-Traffic-Guard-Plus-1.1.0-r4
           path: |
-            luci-app-lan-traffic-guard-1.1.0-r3.apk
-            luci-app-lan-traffic-guard_1.1.0-3_all.ipk
+            luci-app-lan-traffic-guard-1.1.0-r4.apk
+            luci-app-lan-traffic-guard_1.1.0-4_all.ipk
             SHA256SUMS.apk
             SHA256SUMS
           if-no-files-found: error
@@ -53,7 +53,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: LAN-Traffic-Guard-Plus-1.1.0-r3
+          name: LAN-Traffic-Guard-Plus-1.1.0-r4
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -62,21 +62,20 @@ jobs:
           set -eu
           sha256sum -c SHA256SUMS
           sha256sum -c SHA256SUMS.apk
-          if gh release view v1.1.0-r3 >/dev/null 2>&1; then
+          if gh release view v1.1.0-r4 >/dev/null 2>&1; then
             echo "Release already exists; not overwriting."
             exit 0
           fi
           cat > /tmp/notes.md <<'NOTES'
-          ## LAN Traffic Guard Plus 1.1.0-r3
+          ## LAN Traffic Guard Plus 1.1.0-r4
 
-          - Fixed Save & Apply, Save and Reset. Both save actions apply pending per-device limits immediately, without applying unrelated router configuration.
-          - Reset discards only unsaved limit selections.
-          - Kept the original author's donation link, with explicit attribution.
-          - Reported working by the maintainer on a second router with Mihomo, XRay, sing-box and TPROXY (r2); r3 changes the frontend only. Hardware confirmation of the new footer is pending.
-          - 13 JavaScript tests and one mocked accounting test run in CI.
+          - Зелёная метка «В сети» и сортировка по времени подключения, новые устройства сверху.
+          - Для Wi-Fi используется время подключения из iw при наличии. Знак ≈ обозначает первую замеченную активность. Время отображается в часовом поясе браузера.
+          - При отсутствии данных о подключении 90 секунд без признаков активности могут перевести даже подключённое устройство в статус «Не в сети».
+          - Проверено 14 тестами интерфейса и двумя тестами с имитацией команд роутера. Проверка r4 на реальном устройстве ещё требуется.
           - APK for OpenWrt 25.12 (unsigned by OpenWrt), IPK for opkg. Verify matching SHA256 before installing.
           - GPL-2.0-or-later; original author kzolotarev95. Source is included in the tagged source archive.
 
           Обновление поверх старого пакета с сохранением конфигурации. Не удаляйте старый пакет.
           NOTES
-          gh release create v1.1.0-r3 luci-app-lan-traffic-guard-1.1.0-r3.apk luci-app-lan-traffic-guard_1.1.0-3_all.ipk SHA256SUMS.apk SHA256SUMS --target "$GITHUB_SHA" --title "LAN Traffic Guard Plus 1.1.0-r3" --latest --notes-file /tmp/notes.md
+          gh release create v1.1.0-r4 luci-app-lan-traffic-guard-1.1.0-r4.apk luci-app-lan-traffic-guard_1.1.0-4_all.ipk SHA256SUMS.apk SHA256SUMS --target "$GITHUB_SHA" --title "LAN Traffic Guard Plus 1.1.0-r4" --prerelease --notes-file /tmp/notes.md

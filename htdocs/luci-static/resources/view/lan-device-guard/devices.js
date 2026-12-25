@@ -136,6 +136,24 @@ function formatBytes(bytes) {
 	return (i ? bytes.toFixed(2) : String(bytes)) + ' ' + _(units[i]);
 }
 
+function connectionBadge(client) {
+	if (client.online == null)
+		return E('small', {}, _('Status unknown'));
+	if (!client.online)
+		return E('small', {}, _('Offline'));
+	var nodes = [ E('span', { 'class': 'label success' }, _('Online')) ];
+	if (client.online_since > 0) {
+		var date = new Date(client.online_since * 1000);
+		var stamp = date.toLocaleString(undefined, {
+			day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false
+		});
+		nodes.push(E('small', { 'style': 'display:block',
+			'title': client.online_approx ? _('First observed activity') : _('Wi-Fi connection time')
+		}, (client.online_approx ? '≈ ' : '') + stamp));
+	}
+	return E('div', {}, nodes);
+}
+
 function statusBadge(client) {
 	if (client.blocked)
 		return E('span', { 'class': 'label warning' }, _('Blocked'));
@@ -329,7 +347,13 @@ return view.extend({
 		if (this.focused)
 			return;
 
-		clients = Array.isArray(clients) ? clients : [];
+		clients = Array.isArray(clients) ? clients.slice() : [];
+		clients.sort(function(a, b) {
+			if (!!a.online !== !!b.online) return a.online ? -1 : 1;
+			if (a.online && a.online_since !== b.online_since)
+				return (b.online_since || 0) - (a.online_since || 0);
+			return String(a.mac || '').localeCompare(String(b.mac || ''));
+		});
 		this.rows = {};
 
 		var rows = clients.map(function(c) {
@@ -356,7 +380,7 @@ return view.extend({
 			E('td', { 'class': 'td', 'data-title': _('Hostname') }, host),
 			E('td', { 'class': 'td', 'data-title': _('IP address') }, client.ip || E('em', _('No IP address for this device.'))),
 			E('td', { 'class': 'td', 'data-title': _('MAC address') }, E('code', client.mac || '-')),
-			E('td', { 'class': 'td', 'data-title': _('Status') }, statusBadge(client)),
+			E('td', { 'class': 'td', 'data-title': _('Status') }, [ connectionBadge(client), statusBadge(client) ]),
 			E('td', { 'class': 'td lan-guard-num', 'data-title': _('Packets') }, String(client.dropped || 0)),
 			E('td', { 'class': 'td', 'data-title': _('Traffic since reboot') }, self.renderTraffic(client)),
 			E('td', { 'class': 'td lan-guard-rate-cell', 'data-title': _('Rate limit') }, self.renderRate(client)),
@@ -547,5 +571,3 @@ return view.extend({
 		ui.addNotification(null, E('p', detail));
 	}
 });
-
-
