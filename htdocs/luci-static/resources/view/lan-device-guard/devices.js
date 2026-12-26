@@ -44,47 +44,102 @@ var callSetLimit = rpc.declare({
 // formatRate() so it stays i18n-clean (e.g. "No limit", "64 kbit/s", "1 Mbit/s").
 var RATES = [ 0, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384 ];
 
-/*
- * Layout-only rules. No hard-coded colours, so every LuCI theme (bootstrap
- * light/dark, outline, vantage) keeps its own palette and spacing. The table
- * itself uses the standard ".table/.tr/.td/.th" contract with data-title
- * labels, so LuCI's own responsive CSS turns each row into a stacked card at
- * mobile width; only the rate-limit zone needs a tiny flex rule to keep the
- * native <select> and Apply button on one tidy line.
- */
-var CSS =
-	'.lan-guard-dashboard{display:grid;grid-template-columns:repeat(4,minmax(8em,1fr));gap:.6em;margin:0 0 1em}' +
-	'.lan-guard-stat{padding:.7em .9em;border:1px solid var(--border-color,#444);border-radius:.35em;background:var(--background-color,#222);text-align:center}' +
-	'.lan-guard-stat strong{display:block;font-size:1.25em;line-height:1.2}' +
-	'.lan-guard-stat:nth-child(1) strong{color:var(--primary-color,#3aa3e3)}' +
-	'.lan-guard-stat:nth-child(2) strong{color:var(--error-color,#e66)}' +
-	'.lan-guard-stat:nth-child(3) strong{color:var(--warning-color,#e6b84d)}' +
-	'.lan-guard-donate{color:inherit;text-decoration:none}' +
-	'.lan-guard-donate strong{color:var(--primary-color,#3aa3e3)}' +
-	'.lan-guard-donate strong{font-size:1em}' +
-	'.lan-guard-stat span{display:block;margin-top:.2em;opacity:.75;font-size:.85em}' +
-	'#lan-guard-table{width:100%;table-layout:auto}' +
-	'#lan-guard-table .lan-guard-num{text-align:center}' +
-	'#lan-guard-table .td.lan-guard-rate-cell{min-width:13em}' +
-	'#lan-guard-table .td.lan-guard-rate-cell{padding-right:0}' +
-	'#lan-guard-table td.cbi-section-actions{padding-left:0;position:relative;z-index:1}' +
-	'#lan-guard-table td.cbi-section-actions{white-space:nowrap}' +
-	'#lan-guard-table th,#lan-guard-table td{padding:.55em .7em;vertical-align:middle}' +
-	'.lan-guard-rate{display:grid;grid-template-columns:6em 7em;align-items:center;gap:.3em}' +
-	'.lan-guard-rate select{width:auto;min-width:6em}' +
-	'.lan-guard-rate .cbi-button{width:auto;min-width:7em;text-align:center}' +
-	'@media(max-width:900px){' +
-	'.lan-guard-dashboard{grid-template-columns:repeat(2,minmax(8em,1fr))}' +
-	'#lan-guard-table .td.lan-guard-rate-cell{min-width:13em}' +
-	'.lan-guard-rate{display:flex;flex-wrap:wrap}' +
-	'.lan-guard-rate select{flex:1 1 100%}' +
-	'.lan-guard-rate .cbi-button{flex:0 1 auto}' +
-	'}' +
-	'@media(max-width:600px){' +
-	'#lan-guard-table .td.lan-guard-rate-cell{min-width:0;flex-basis:100%}' +
-	'#lan-guard-table td.cbi-section-actions{transform:none;padding:0 .7em .7em;white-space:normal}' +
-	'#lan-guard-table td.cbi-section-actions .cbi-button{margin:.25em .5em .25em 0}' +
-	'}';
+// All styling is confined to this view. Inherit the active LuCI theme.
+var CSS = `
+#ltg{container-type:inline-size;font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums;--line:color-mix(in srgb,currentColor 16%,transparent);--wash:color-mix(in srgb,currentColor 4%,transparent);--accent:#2273db;--green:#108058;--red:#c13349;--gold:#a15b00}
+#ltg.ltg-dark{--accent:#77b7ff;--green:#58d7aa;--red:#ff8995;--gold:#ffc16d}
+#ltg *{box-sizing:border-box}
+#ltg .ltg-top,#ltg .ltg-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#ltg .ltg-top{margin:6px 0 20px}
+#ltg .ltg-title{font-size:23px;font-weight:650;letter-spacing:-.5px}
+#ltg .ltg-donate{font-size:13px;color:var(--accent);text-decoration:none}
+#ltg .ltg-donate:hover{text-decoration:underline}
+#ltg .ltg-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+#ltg .ltg-stat{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 6px;border:1px solid var(--line);border-radius:14px;background:var(--wash);padding:16px 18px;--tone:var(--accent)}
+#ltg .ltg-stat:nth-child(2){--tone:var(--green)}
+#ltg .ltg-stat:nth-child(3){--tone:var(--gold)}
+#ltg .ltg-stat:nth-child(4){--tone:var(--red)}
+#ltg .ltg-stat strong{font-size:27px;line-height:1.15;font-weight:650;grid-row:2}
+#ltg .ltg-stat span,#ltg small{font-size:12px;opacity:.78}
+#ltg .ltg-stat i{grid-column:2;grid-row:1/3;display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:color-mix(in srgb,var(--tone) 13%,transparent);color:var(--tone)}
+#ltg .ltg-stat i:before{content:"";width:23px;height:23px;background:currentColor;mask:var(--icon) center/contain no-repeat}
+#ltg .ltg-panel{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+#ltg .ltg-head{padding:16px 18px;font-size:16px;font-weight:600}
+#ltg .ltg-head small{font-weight:400}
+#ltg table#lan-guard-table{border:0;border-collapse:collapse;table-layout:fixed;margin:0;width:100%;color:inherit;background:transparent}
+#ltg #lan-guard-table tr{background:transparent}
+#ltg #lan-guard-table th,#ltg #lan-guard-table td{border:0;border-top:1px solid var(--line);text-align:left;padding:16px 12px;vertical-align:middle;background:transparent;color:inherit;overflow-wrap:anywhere;font-size:13px;line-height:1.55}
+#ltg #lan-guard-table th{background:var(--wash);font-size:12px;padding:10px 12px;font-weight:600}
+#ltg #lan-guard-table :is(th,td):first-child{padding-left:18px}
+#ltg th:nth-child(1){width:21%}
+#ltg th:nth-child(2){width:17%}
+#ltg th:nth-child(3){width:21%}
+#ltg th:nth-child(4){width:26%}
+#ltg tbody tr:hover{background:var(--wash)!important}
+#ltg .ltg-host{font-size:14px;display:block;margin-bottom:3px}
+#ltg small{display:block}
+#ltg .ltg-online{color:var(--green);font-weight:600}
+#ltg .ltg-online:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 13%,transparent);margin:0 8px 1px 3px}
+#ltg .ltg-state{display:inline-block;font-size:12px;margin-top:5px}
+#ltg .ltg-limited{color:var(--gold)}
+#ltg .ltg-blocked{color:var(--red)}
+#ltg .ltg-rx:before,#ltg .ltg-tx:before{font-weight:bold;font-size:15px;margin-right:5px}
+#ltg .ltg-rx:before{content:"↓";color:var(--green)}
+#ltg .ltg-tx:before{content:"↑";color:var(--accent)}
+#ltg button.cbi-button,#ltg select.cbi-input-select{appearance:auto;box-shadow:none;text-shadow:none;min-width:0;width:auto;max-width:100%;margin:0;padding:7px 10px;height:auto;line-height:1.4;font-size:13px;color:inherit;background:transparent;border:1px solid var(--line);border-radius:8px;cursor:pointer;white-space:normal}
+#ltg .lan-guard-rate{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+#ltg .lan-guard-rate select{flex:1 1 134px;padding-inline:5px}
+#ltg.ltg-dark select{color-scheme:dark}
+#ltg .lan-guard-rate strong{flex-basis:100%;font-size:12px;font-weight:400;opacity:.8}
+#ltg button.cbi-button{color:var(--accent);border-color:color-mix(in srgb,currentColor 35%,transparent);font-weight:500}
+#ltg button.cbi-button-remove{color:var(--red)}
+#ltg button.cbi-button-positive{color:var(--green)}
+#ltg button.ltg-clear{border:none;padding:2px 0;font-size:12px}
+#ltg button:hover:not(:disabled){background:color-mix(in srgb,currentColor 10%,transparent)}
+#ltg button:disabled{opacity:.5;cursor:default}
+#ltg :is(button,select,a):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ltg-footer.cbi-page-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:16px 0;border:0;background:transparent}
+.ltg-footer.cbi-page-actions button{margin:0;border-radius:8px;white-space:normal;background:transparent;color:inherit;border:1px solid color-mix(in srgb,currentColor 30%,transparent);box-shadow:none;text-shadow:none;padding:9px 14px;cursor:pointer}
+.ltg-footer.cbi-page-actions button.cbi-button-apply{background:#2066c8;color:white;border:1px solid #2066c8}
+.ltg-footer.cbi-page-actions button:hover{filter:brightness(1.15)}
+@media(max-width:600px){.ltg-footer.cbi-page-actions button{flex:1;min-height:42px}.ltg-footer.cbi-page-actions button:first-child{flex-basis:100%}}
+@container(max-width:980px){
+#ltg .ltg-stats{grid-template-columns:repeat(2,1fr)}
+#ltg #lan-guard-table,#ltg tbody{display:block}
+#ltg thead{display:none}
+#ltg #lan-guard-table tbody tr{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);padding:16px;gap:15px}
+#ltg #lan-guard-table tbody tr td{display:block;padding:0;border:none;min-width:0;width:auto}
+#ltg #lan-guard-table tbody tr td:first-child{padding-left:0}
+#ltg td:nth-child(2){text-align:right!important}
+#ltg td:nth-child(3):before,#ltg td:nth-child(4):before{content:attr(data-title);display:block;font-weight:600;margin-bottom:5px}
+#ltg td:last-child{grid-column:1/-1}
+#ltg td:last-child button{width:100%}
+}
+@container(max-width:560px){
+#ltg .ltg-stat{padding:12px;grid-template-columns:1fr;position:relative}
+#ltg .ltg-stat i{position:absolute;bottom:9px;right:9px;width:30px;height:30px;border-radius:9px}
+#ltg .ltg-stat i:before{width:18px;height:18px}
+#ltg .ltg-stats{gap:8px}
+#ltg .ltg-head{gap:3px;padding:12px 16px}
+#ltg td:nth-child(3),#ltg td:nth-child(4){grid-column:1/-1}
+#ltg button.cbi-button,#ltg select.cbi-input-select{min-height:40px}
+#ltg .ltg-title{font-size:20px}
+}
+`;
+
+function summaryCounts(list) {
+	return [list.length, list.filter(function(c){return c.online;}).length,
+		list.filter(function(c){return c.limit > 0;}).length,
+		list.filter(function(c){return c.blocked;}).length];
+}
+
+function summaryCard(label, count, path) {
+	var icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + path + '"/></svg>';
+	return E('div', { 'class': 'ltg-stat' }, [
+		E('strong', {}, String(count)), E('span', {}, label),
+		E('i', { 'aria-hidden': 'true', 'style': '--icon:url("data:image/svg+xml,' + encodeURIComponent(icon) + '")' })
+	]);
+}
 
 function formatRate(rate) {
 	if (!rate || rate <= 0)
@@ -141,7 +196,7 @@ function connectionBadge(client) {
 		return E('small', {}, _('Status unknown'));
 	if (!client.online)
 		return E('small', {}, _('Offline'));
-	var nodes = [ E('span', { 'class': 'label success' }, _('Online')) ];
+	var nodes = [ E('span', { 'class': 'ltg-online' }, _('Online')) ];
 	if (client.online_since > 0) {
 		var date = new Date(client.online_since * 1000);
 		var stamp = date.toLocaleString(undefined, {
@@ -156,12 +211,12 @@ function connectionBadge(client) {
 
 function statusBadge(client) {
 	if (client.blocked)
-		return E('span', { 'class': 'label warning' }, _('Blocked'));
+		return E('span', { 'class': 'ltg-state ltg-blocked' }, _('Blocked'));
 
 	if (client.limit > 0)
-		return E('span', { 'class': 'label warning' }, _('Rate limited'));
+		return E('span', { 'class': 'ltg-state ltg-limited' }, _('Rate limited'));
 
-	return E('span', { 'class': 'label success' }, _('Allowed'));
+	return E('span', { 'class': 'ltg-state' }, _('Allowed'));
 }
 
 return view.extend({
@@ -182,35 +237,37 @@ return view.extend({
 		this.tableBody = E('tbody', {});
 		this.style = E('style', {}, CSS);
 
-		var table = E('table', { 'class': 'table cbi-section-table', 'id': 'lan-guard-table' }, [
-			E('tr', { 'class': 'tr table-titles' }, [
-				E('th', { 'class': 'th', 'data-title': _('Hostname') }, _('Hostname')),
-				E('th', { 'class': 'th', 'data-title': _('IP address') }, _('IP address')),
-				E('th', { 'class': 'th', 'data-title': _('MAC address') }, _('MAC address')),
-				E('th', { 'class': 'th', 'data-title': _('Status') }, _('Status')),
-				E('th', { 'class': 'th lan-guard-num', 'data-title': _('Packets') }, _('Packets')),
-				E('th', { 'class': 'th', 'data-title': _('Traffic since reboot') }, _('Traffic since reboot')),
-				E('th', { 'class': 'th', 'data-title': _('Rate limit') }, _('Rate limit')),
-				E('th', { 'class': 'th cbi-section-actions' })
-			]),
+		var list = unwrapClients(data[0]);
+		var counts = summaryCounts(list);
+		var stats = this.stats = E('div', { 'class': 'ltg-stats' }, [
+			summaryCard(_('Devices'), counts[0], 'M3 4h18v13H3z M8 21h8 M12 17v4'),
+			summaryCard(_('Online'), counts[1], 'M2 8q10-9 20 0 M5 12q7-6 14 0 M8 16q4-4 8 0 M12 20h.1'),
+			summaryCard(_('Rate limited'), counts[2], 'M3 18a10 10 0 1 1 18 0H3z M12 14l5-6 M5 12h1 M12 5v1'),
+			summaryCard(_('Blocked devices'), counts[3], 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M5 5l14 14')
+		]);
+		var headers = [_('Device'), _('Status'), _('Traffic since reboot'), _('Rate limit'), _('Access')];
+		var table = E('table', { 'id': 'lan-guard-table' }, [
+			E('thead', {}, E('tr', {}, headers.map(function(h){ return E('th', {scope:'col'}, h); }))),
 			this.tableBody
 		]);
-
-		this.renderRows(unwrapClients(data[0]));
-
+		this.renderRows(list);
 		poll.add(function() { return self.refresh(); }, 5);
-
-		var stats = this.stats = E('div', { 'class': 'lan-guard-dashboard' }, [
-			E('div', { 'class': 'lan-guard-stat' }, [ E('strong', {}, String(this.statusData.clients || 0)), E('span', {}, _('Devices')) ]),
-			E('div', { 'class': 'lan-guard-stat' }, [ E('strong', {}, String(this.statusData.blocked || 0)), E('span', {}, _('Blocked')) ]),
-			E('div', { 'class': 'lan-guard-stat' }, [ E('strong', {}, String(this.statusData.limited || 0)), E('span', {}, _('Rate limited')) ]),
-			E('a', { 'class': 'lan-guard-stat lan-guard-donate', 'href': 'https://donate.zks95.ugnss.ru/donate', 'target': '_blank', 'rel': 'noopener noreferrer' }, [ E('strong', {}, _('Thank you')), E('span', {}, _('Support original author')) ])
-		]);
-
-		return E([], [
+		var dark = false;
+		if (typeof document !== 'undefined') {
+			var rgb = getComputedStyle(document.getElementById('view') || document.body).color.match(/[0-9]+/g);
+			dark = rgb && (+rgb[0] + +rgb[1] + +rgb[2]) > 420;
+		}
+		return E('div', { id:'ltg', 'class': dark ? 'ltg-dark' : '' }, [
 			this.style,
+			E('div', { 'class':'ltg-top' }, [
+				E('div', { 'class':'ltg-title', role:'heading', 'aria-level':'2' }, _('LAN Device Guard')),
+				E('a', { 'class':'ltg-donate', href:'https://donate.zks95.ugnss.ru/donate', target:'_blank', rel:'noopener noreferrer', title:_('Support original author') }, '♡ ' + _('Thank you') + ' · ' + _('Support original author') + ' ↗')
+			]),
 			stats,
-			table
+			E('div', { 'class':'ltg-panel' }, [
+				E('div', { 'class':'ltg-head' }, [E('span', {}, _('Device list')), E('small', {}, _('Newest connections first'))]),
+				table
+			])
 		]);
 	},
 
@@ -275,7 +332,7 @@ return view.extend({
 	// and apply guard limits only. Reset discards unsaved selections.
 	addFooter: function() {
 		var readonly = !L.hasViewPermission();
-		return E('div', { 'class': 'cbi-page-actions' }, [
+		return E('div', { 'class': 'cbi-page-actions ltg-footer' }, [
 			E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-apply important',
 				'disabled': readonly || null, 'click': ui.createHandlerFn(this, 'handleSaveApply') }, _('Save & Apply')),
 			' ',
@@ -297,7 +354,7 @@ return view.extend({
 			var list = unwrapClients(clients);
 			self.renderRows(list);
 			if (self.stats && self.stats.children) {
-				var counts = [list.length, list.filter(function(c) { return c.blocked; }).length, list.filter(function(c) { return c.limit > 0; }).length];
+				var counts = summaryCounts(list);
 				counts.forEach(function(n, i) { self.stats.children[i].children[0].textContent = String(n); });
 			}
 		}).catch(function(err) {
@@ -365,7 +422,7 @@ return view.extend({
 
 		if (rows.length === 0)
 			rows = [ E('tr', { 'class': 'tr placeholder' },
-				E('td', { 'class': 'td', 'colspan': 8 },
+				E('td', { 'class': 'td', 'colspan': 5 },
 					E('em', {}, _('There are no LAN clients right now.')))) ];
 
 		dom.content(this.tableBody, rows);
@@ -374,24 +431,26 @@ return view.extend({
 	renderRow: function(client) {
 		var self = this;
 		client = client || {};
-		var host = client.hostname || client.ip || client.mac;
+		var host = client.hostname || client.ip || client.mac || '—';
+		var identity = [E('strong', { 'class':'ltg-host' }, host)];
+		if (client.ip && client.ip !== host)
+			identity.push(E('div', {}, client.ip));
+		if (client.mac && client.mac !== host)
+			identity.push(E('small', {title:_('MAC address')}, client.mac));
 
-		return E('tr', { 'class': 'tr' }, [
-			E('td', { 'class': 'td', 'data-title': _('Hostname') }, host),
-			E('td', { 'class': 'td', 'data-title': _('IP address') }, client.ip || E('em', _('No IP address for this device.'))),
-			E('td', { 'class': 'td', 'data-title': _('MAC address') }, E('code', client.mac || '-')),
-			E('td', { 'class': 'td', 'data-title': _('Status') }, [ connectionBadge(client), statusBadge(client) ]),
-			E('td', { 'class': 'td lan-guard-num', 'data-title': _('Packets') }, String(client.dropped || 0)),
-			E('td', { 'class': 'td', 'data-title': _('Traffic since reboot') }, self.renderTraffic(client)),
-			E('td', { 'class': 'td lan-guard-rate-cell', 'data-title': _('Rate limit') }, self.renderRate(client)),
-			E('td', { 'class': 'td cbi-section-actions' }, self.renderAction(client))
+		return E('tr', {}, [
+			E('td', {}, identity),
+			E('td', {}, [connectionBadge(client), statusBadge(client)]),
+			E('td', { 'data-title': _('Traffic since reboot') }, self.renderTraffic(client)),
+			E('td', { 'data-title': _('Rate limit') }, self.renderRate(client)),
+			E('td', {}, [self.renderAction(client), E('small', {}, _('Dropped packets') + ': ' + (client.dropped || 0))])
 		]);
 	},
 
 	renderTraffic: function(client) {
 		var self = this;
 		var reset = E('button', {
-			'type': 'button', 'class': 'cbi-button',
+			'type': 'button', 'class': 'cbi-button ltg-clear',
 			'click': function() {
 				reset.disabled = true;
 				return callResetTraffic(client.mac).then(function(res) {
@@ -403,8 +462,8 @@ return view.extend({
 		}, _('Reset traffic'));
 		reset.disabled = typeof client.rx_bytes !== 'number' || typeof client.tx_bytes !== 'number';
 		return E('div', {}, [
-			E('div', {}, _('Received') + ': ' + formatBytes(client.rx_bytes)),
-			E('div', {}, _('Sent') + ': ' + formatBytes(client.tx_bytes)),
+			E('div', {'class':'ltg-rx'}, _('Received') + ': ' + formatBytes(client.rx_bytes)),
+			E('div', {'class':'ltg-tx'}, _('Sent') + ': ' + formatBytes(client.tx_bytes)),
 			reset
 		]);
 	},

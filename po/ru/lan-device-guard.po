@@ -145,3 +145,18 @@ msgstr "Первая замеченная активность"
 
 msgid "Wi-Fi connection time"
 msgstr "Время подключения к Wi-Fi"
+
+msgid "Device"
+msgstr "Устройство"
+
+msgid "Access"
+msgstr "Доступ"
+
+msgid "Device list"
+msgstr "Список устройств"
+
+msgid "Newest connections first"
+msgstr "Сначала недавно подключённые"
+
+msgid "Blocked devices"
+msgstr "Заблокировано"

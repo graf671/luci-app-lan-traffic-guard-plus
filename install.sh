@@ -3,7 +3,7 @@
 set -eu
 [ -f /etc/openwrt_release ] || { echo "OpenWrt required"; exit 1; }
 command -v sha256sum >/dev/null || { echo "sha256sum required"; exit 1; }
-VERSION=1.1.0-r4
+VERSION=1.1.0-r6
 if command -v apk >/dev/null 2>&1; then
     PM=apk
     PKG=luci-app-lan-traffic-guard-${VERSION}.apk

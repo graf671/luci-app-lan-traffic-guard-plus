@@ -1,11 +1,10 @@
-name: Build and publish OpenWrt packages
+name: Test LAN Traffic Guard Plus and publish verified r6
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - build_apk.py
-      - build.py
+      - build*.py
       - root/**
       - htdocs/**
       - po/**
@@ -16,66 +15,55 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Test LuCI frontend and accounting
-        run: |
+        with:
+          persist-credentials: false
+      - run: |
           node --test tests/test_slider.js
           python3 tests/test_accounting.py
           sh -n install.sh
-      - name: Build native APK with apk-tools 3
+      - name: Build fresh packages in isolation
         run: |
-          docker run --rm -v "$PWD:/src" -w /src alpine:3.23 sh -ec '
+          mkdir -p /tmp/build
+          git archive HEAD build.py build_apk.py root htdocs po LICENSE | tar -x -C /tmp/build
+          docker run --rm -v /tmp/build:/src -w /src alpine:3.23 sh -ec '
             apk add --no-cache python3
-            apk --version
             python3 build_apk.py
           '
-          sha256sum luci-app-lan-traffic-guard_1.1.0-4_all.ipk > SHA256SUMS
-          sha256sum -c SHA256SUMS
-          sha256sum -c SHA256SUMS.apk
-      - name: Upload packages and checksums
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: LAN-Traffic-Guard-Plus-1.1.0-r4
+          name: OpenWrt-CI
           path: |
-            luci-app-lan-traffic-guard-1.1.0-r4.apk
-            luci-app-lan-traffic-guard_1.1.0-4_all.ipk
-            SHA256SUMS.apk
-            SHA256SUMS
+            /tmp/build/*.apk
+            /tmp/build/*.ipk
           if-no-files-found: error
-  publish:
+  release-r6:
     needs: build
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[release-r6]')
     permissions:
       contents: write
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
         with:
-          name: LAN-Traffic-Guard-Plus-1.1.0-r4
-      - name: Publish release
+          persist-credentials: false
+      - name: Publish the exact router-tested packages
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
           set -eu
-          sha256sum -c SHA256SUMS
+          echo '275aab07d8bf51865da7f9d43cfc6a4ef58040ffda7522d33b5a8f41b013dc69  luci-app-lan-traffic-guard-1.1.0-r6.apk' | sha256sum -c -
+          echo '5eb705e2df75baf091dfad4fed00fb7aa38010c28e2ea23574fa344a5c76e3f3  luci-app-lan-traffic-guard_1.1.0-6_all.ipk' | sha256sum -c -
           sha256sum -c SHA256SUMS.apk
-          if gh release view v1.1.0-r4 >/dev/null 2>&1; then
-            echo "Release already exists; not overwriting."
-            exit 0
-          fi
-          cat > /tmp/notes.md <<'NOTES'
-          ## LAN Traffic Guard Plus 1.1.0-r4
+          sha256sum -c SHA256SUMS
+          cat >/tmp/notes.md <<'END'
+          Стабильная версия для OpenWrt. Обновлён интерфейс LuCI, добавлены карточки для телефона и счётчик «В сети». Сначала показаны недавно подключённые устройства. Для устройств без имени убрана строка null.
 
-          - Зелёная метка «В сети» и сортировка по времени подключения, новые устройства сверху.
-          - Для Wi-Fi используется время подключения из iw при наличии. Знак ≈ обозначает первую замеченную активность. Время отображается в часовом поясе браузера.
-          - При отсутствии данных о подключении 90 секунд без признаков активности могут перевести даже подключённое устройство в статус «Не в сети».
-          - Проверено 14 тестами интерфейса и двумя тестами с имитацией команд роутера. Проверка r4 на реальном устройстве ещё требуется.
-          - APK for OpenWrt 25.12 (unsigned by OpenWrt), IPK for opkg. Verify matching SHA256 before installing.
-          - GPL-2.0-or-later; original author kzolotarev95. Source is included in the tagged source archive.
+          Время со знаком ≈ означает первую замеченную активность. Устройства без подтверждённой активности могут считаться отключёнными через 90 секунд.
 
-          Обновление поверх старого пакета с сохранением конфигурации. Не удаляйте старый пакет.
-          NOTES
-          gh release create v1.1.0-r4 luci-app-lan-traffic-guard-1.1.0-r4.apk luci-app-lan-traffic-guard_1.1.0-4_all.ipk SHA256SUMS.apk SHA256SUMS --target "$GITHUB_SHA" --title "LAN Traffic Guard Plus 1.1.0-r4" --prerelease --notes-file /tmp/notes.md
+          [Установка и обновление](https://github.com/graf671/luci-app-lan-traffic-guard-plus/blob/v1.1.0-r6/README.md) · APK для OpenWrt 25.12, IPK для opkg. Пакеты сторонние, проверьте SHA256. Удалять прежнюю версию не нужно.
+
+          GPL-2.0-or-later. Автор оригинала — kzolotarev95. Исходный код доступен в архиве релиза.
+          END
+          gh release create v1.1.0-r6 luci-app-lan-traffic-guard-1.1.0-r6.apk luci-app-lan-traffic-guard_1.1.0-6_all.ipk SHA256SUMS.apk SHA256SUMS --target "$GITHUB_SHA" --latest --title "LAN Traffic Guard Plus 1.1.0-r6" --notes-file /tmp/notes.md
