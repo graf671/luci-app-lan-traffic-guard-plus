@@ -12,7 +12,7 @@ import gzip
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PKG = "luci-app-lan-traffic-guard"
 VERSION = "1.1.0"
-RELEASE = "4"
+RELEASE = "5"
 OUT = os.path.join(ROOT, f"{PKG}_{VERSION}-{RELEASE}_all.ipk")
 
 PLURAL_HEADER = ("nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : "

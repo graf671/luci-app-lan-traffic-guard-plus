@@ -532,3 +532,14 @@ test('online first, newest first, separate from blocking and pending rate', asyn
 	assert.deepEqual(Object.keys(b.view.rows), ['aa','cc','bb','dd']);
 	assert.equal(getControlsForRow(b.view.rows.bb.tr).select.value, '2048');
 });
+
+test('dashboard tracks online, limited and blocked counts separately', async function() {
+	var b = buildView();
+	b.state.clients = [{mac:'aa',online:true,blocked:true},{mac:'bb',online:true,limit:512}];
+	b.view.render([b.state.clients, {}]);
+	var counts = function() { return b.view.stats.children.map(function(el){return el.children[0].textContent;}); };
+	assert.deepEqual(counts(), ['2','2','1','1']);
+	b.state.clients[0].online = false;
+	await b.view.refresh();
+	assert.deepEqual(counts(), ['2','1','1','1']);
+});
