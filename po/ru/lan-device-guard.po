@@ -157,3 +157,6 @@ msgstr "Список устройств"
 
 msgid "Newest connections first"
 msgstr "Сначала недавно подключённые"
+
+msgid "Blocked devices"
+msgstr "Заблокировано"

@@ -99,13 +99,17 @@ var CSS = `
 #ltg button:disabled{opacity:.5;cursor:default}
 #ltg :is(button,select,a):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ltg-footer.cbi-page-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:16px 0;border:0;background:transparent}
-.ltg-footer.cbi-page-actions button{margin:0;border-radius:8px;white-space:normal}
+.ltg-footer.cbi-page-actions button{margin:0;border-radius:8px;white-space:normal;background:transparent;color:inherit;border:1px solid color-mix(in srgb,currentColor 30%,transparent);box-shadow:none;text-shadow:none;padding:9px 14px;cursor:pointer}
+.ltg-footer.cbi-page-actions button.cbi-button-apply{background:#2066c8;color:white;border:1px solid #2066c8}
+.ltg-footer.cbi-page-actions button:hover{filter:brightness(1.15)}
+@media(max-width:600px){.ltg-footer.cbi-page-actions button{flex:1;min-height:42px}.ltg-footer.cbi-page-actions button:first-child{flex-basis:100%}}
 @container(max-width:980px){
 #ltg .ltg-stats{grid-template-columns:repeat(2,1fr)}
 #ltg #lan-guard-table,#ltg tbody{display:block}
 #ltg thead{display:none}
 #ltg #lan-guard-table tbody tr{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);padding:16px;gap:15px}
 #ltg #lan-guard-table tbody tr td{display:block;padding:0;border:none;min-width:0;width:auto}
+#ltg #lan-guard-table tbody tr td:first-child{padding-left:0}
 #ltg td:nth-child(2){text-align:right!important}
 #ltg td:nth-child(3):before,#ltg td:nth-child(4):before{content:attr(data-title);display:block;font-weight:600;margin-bottom:5px}
 #ltg td:last-child{grid-column:1/-1}
@@ -239,7 +243,7 @@ return view.extend({
 			summaryCard(_('Devices'), counts[0], 'M3 4h18v13H3z M8 21h8 M12 17v4'),
 			summaryCard(_('Online'), counts[1], 'M2 8q10-9 20 0 M5 12q7-6 14 0 M8 16q4-4 8 0 M12 20h.1'),
 			summaryCard(_('Rate limited'), counts[2], 'M3 18a10 10 0 1 1 18 0H3z M12 14l5-6 M5 12h1 M12 5v1'),
-			summaryCard(_('Blocked'), counts[3], 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M5 5l14 14')
+			summaryCard(_('Blocked devices'), counts[3], 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M5 5l14 14')
 		]);
 		var headers = [_('Device'), _('Status'), _('Traffic since reboot'), _('Rate limit'), _('Access')];
 		var table = E('table', { 'id': 'lan-guard-table' }, [
