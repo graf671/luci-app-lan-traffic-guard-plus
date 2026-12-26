@@ -35,16 +35,16 @@ jobs:
             apk --version
             python3 build_apk.py
           '
-          sha256sum luci-app-lan-traffic-guard_1.1.0-5_all.ipk > SHA256SUMS
+          sha256sum luci-app-lan-traffic-guard_1.1.0-6_all.ipk > SHA256SUMS
           sha256sum -c SHA256SUMS
           sha256sum -c SHA256SUMS.apk
       - name: Upload packages and checksums
         uses: actions/upload-artifact@v4
         with:
-          name: LAN-Traffic-Guard-Plus-1.1.0-r5
+          name: LAN-Traffic-Guard-Plus-1.1.0-r6
           path: |
-            luci-app-lan-traffic-guard-1.1.0-r5.apk
-            luci-app-lan-traffic-guard_1.1.0-5_all.ipk
+            luci-app-lan-traffic-guard-1.1.0-r6.apk
+            luci-app-lan-traffic-guard_1.1.0-6_all.ipk
             SHA256SUMS.apk
             SHA256SUMS
             ltg*.png

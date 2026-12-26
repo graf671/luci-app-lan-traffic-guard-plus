@@ -431,14 +431,15 @@ return view.extend({
 	renderRow: function(client) {
 		var self = this;
 		client = client || {};
-		var host = client.hostname || client.ip || client.mac;
+		var host = client.hostname || client.ip || client.mac || '—';
+		var identity = [E('strong', { 'class':'ltg-host' }, host)];
+		if (client.ip && client.ip !== host)
+			identity.push(E('div', {}, client.ip));
+		if (client.mac && client.mac !== host)
+			identity.push(E('small', {title:_('MAC address')}, client.mac));
 
 		return E('tr', {}, [
-			E('td', {}, [
-				E('strong', { 'class':'ltg-host' }, host),
-				client.ip && host !== client.ip ? E('div', {}, client.ip) : null,
-				E('small', {title:_('MAC address')}, client.mac || '-')
-			]),
+			E('td', {}, identity),
 			E('td', {}, [connectionBadge(client), statusBadge(client)]),
 			E('td', { 'data-title': _('Traffic since reboot') }, self.renderTraffic(client)),
 			E('td', { 'data-title': _('Rate limit') }, self.renderRate(client)),
