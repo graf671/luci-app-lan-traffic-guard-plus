@@ -1,5 +1,10 @@
 # Build artifacts
 *.ipk
+*.apk
+SHA256SUMS
+SHA256SUMS.apk
+/dist/
+/ltg*.png
 *.lmo
 __pycache__/
 .build-control/

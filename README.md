@@ -55,7 +55,7 @@ curl -fsSL https://raw.githubusercontent.com/graf671/luci-app-lan-traffic-guard-
 python3 build.py
 sha256sum luci-app-lan-traffic-guard_1.1.0-6_all.ipk > SHA256SUMS
 node --test tests/test_slider.js
-python3 tests/test_accounting.py
+python3 -m unittest discover -s tests -p 'test_*.py' -v
 ```
 
 Имя пакета оставлено `luci-app-lan-traffic-guard`, чтобы обновлять установленную версию без конфликтов файлов и без удаления конфигурации. IPK для OpenWrt с opkg; нативный APK v3 для OpenWrt 25.12 с apk. Оба пакета архитектурно независимы. APK собран GitHub Actions с apk-tools 3; он не подписан официальным ключом OpenWrt. Перед обновлением сохраните `/etc/config/lan_device_guard` и `/etc/config/firewall`. Установка только после проверки и согласия администратора.
@@ -70,3 +70,11 @@ python3 tests/test_accounting.py
 ## Источник
 
 Исходная документация и история проекта: https://github.com/kzolotarev95/luci-app-lan-traffic-guard.
+
+## Публикация через GitHub Actions
+
+Пакеты и контрольные суммы хранятся в GitHub Releases и артефактах CI. Не добавляйте их в Git. Проверки без роутера описаны в [tests/README.md](tests/README.md).
+
+1. Согласуйте VERSION и RELEASE в build.py с VERSION в install.sh, обновите ссылки выше.
+2. Дождитесь успешных проверок ветки. Для выпуска отправьте новый тег вида `v1.1.0-r7` на проверенный коммит. Версия тега должна совпадать с версией пакетов.
+3. CI собирает APK и IPK из исходников, проверяет скачанный артефакт и публикует эти же файлы с SHA256SUMS и SHA256SUMS.apk. Обычный push в ветку, pull request и ручной запуск не создают релиз.

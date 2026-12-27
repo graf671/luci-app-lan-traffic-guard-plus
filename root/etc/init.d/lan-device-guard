@@ -1,8 +1,11 @@
 #!/bin/sh /etc/rc.common
+# OpenWrt rc.common reads the service flags below.
 # LAN device guard: re-apply per-device rate limits on boot.
 # SPDX-License-Identifier: GPL-2.0-or-later
 
+# shellcheck disable=SC2034
 START=99
+# shellcheck disable=SC2034
 STOP=10
 
 # Surface (instead of hiding) failures so a missing tc-full / kmod-sched-core
