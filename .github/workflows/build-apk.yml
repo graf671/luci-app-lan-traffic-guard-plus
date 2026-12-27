@@ -65,10 +65,10 @@ jobs:
             apk add --no-cache python3
             python3 build_apk.py
           '
-          cp source/*.apk source/*.ipk dist/
+          cp source/luci-*.apk source/luci-*.ipk dist/
           cd dist
           sha256sum *.ipk > SHA256SUMS
-          sha256sum *.apk > SHA256SUMS.apk
+          sha256sum luci-*.apk > SHA256SUMS.apk
           sha256sum -c SHA256SUMS SHA256SUMS.apk
       - uses: actions/upload-artifact@v4
         id: upload
@@ -117,4 +117,4 @@ jobs:
           sha256sum -c SHA256SUMS SHA256SUMS.apk
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
             --title "LAN Traffic Guard Plus ${GITHUB_REF_NAME#v}" \
-            ./*.apk ./*.ipk SHA256SUMS SHA256SUMS.apk
+            ./luci-*.apk ./luci-*.ipk SHA256SUMS SHA256SUMS.apk
