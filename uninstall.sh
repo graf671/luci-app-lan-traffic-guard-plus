@@ -11,54 +11,45 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 PKG="luci-app-lan-traffic-guard"
-HELPER="/usr/libexec/lan-device-guard"
-BACKUP="/root/lan-traffic-guard-backup-$(date +%Y%m%d-%H%M%S)"
 
-log()  { printf '%s\n' "$*"; }
-warn() { printf '%s\n' "[warn] $*" >&2; }
-die()  { printf '%s\n' "[error] $*" >&2; exit 1; }
+log() { printf '%s\n' "$*"; }
+die() { printf '%s\n' "[error] $*" >&2; exit 1; }
+absent() { log "$PKG is not installed; nothing to remove."; exit 0; }
 
-# --- 1. Backup the user config ----------------------------------------------
+# Check before touching any configuration. Never fall back after an apk error.
+if command -v apk >/dev/null 2>&1; then
+    PM=apk
+    apk info -e "$PKG" >/dev/null || {
+        rc=$?
+        [ "$rc" -eq 1 ] && absent
+        die "apk info failed ($rc)"
+    }
+elif command -v opkg >/dev/null 2>&1; then
+    PM=opkg
+    installed=$(opkg list-installed "$PKG") || die "opkg list-installed failed"
+    printf '%s\n' "$installed" | grep -q "^$PKG " || absent
+else
+    die "Neither apk nor opkg is available"
+fi
+
 if [ -f /etc/config/lan_device_guard ]; then
-    mkdir -p "$BACKUP"
-    cp -p /etc/config/lan_device_guard "$BACKUP/lan_device_guard"
-    log "Backup saved: ${BACKUP}/lan_device_guard"
-else
-    log "No /etc/config/lan_device_guard to back up."
+    backup=$(mktemp -d /root/lan-traffic-guard-backup-XXXXXX) || die "Cannot create backup directory"
+    cp -p /etc/config/lan_device_guard "$backup/lan_device_guard" || die "Config backup failed"
+    log "Backup saved: $backup/lan_device_guard"
 fi
 
-# --- 2. Clean up ONLY this module's own artifacts ---------------------------
-# The helper's `uninstall` subcommand removes:
-#   - UCI firewall rules named lan_device_guard_*
-#   - the inet lan_traffic_guard nft table
-#   - our own htb qdisc (handle 1:)
-# Foreign rules, Tachyon/Podcop proxy tables, and a foreign SQM qdisc are left
-# untouched (the qdisc teardown only removes an `htb 1: root`).
-if [ -x "$HELPER" ]; then
-    log "Cleaning up own firewall/nft/tc artifacts"
-    "$HELPER" uninstall || warn "helper uninstall reported an error (continuing)"
+# Both package hooks (APK pre-deinstall and IPK prerm) run the cleanup helper.
+# Do not tear down the firewall or tc before the manager accepts the removal.
+log "Removing $PKG with $PM"
+if [ "$PM" = apk ]; then
+    apk del "$PKG" || die "apk del failed"
 else
-    log "Helper not present; relying on package prerm for cleanup."
-fi
-
-# --- 3. Remove the package (prerm runs the same idempotent cleanup) ---------
-log "Removing ${PKG}"
-if opkg list-installed 2>/dev/null | grep -q "^${PKG} "; then
     opkg remove "$PKG" || die "opkg remove failed"
-else
-    log "${PKG} is not installed; skipping remove."
 fi
 
-# --- 4. Restart the affected LuCI services ----------------------------------
-log "Restarting rpcd and uhttpd"
-/etc/init.d/rpcd restart >/dev/null 2>&1 || true
-/etc/init.d/uhttpd restart >/dev/null 2>&1 || true
-
-# --- 5. Summary --------------------------------------------------------------
-log ""
+for service in /etc/init.d/rpcd /etc/init.d/uhttpd; do
+    if [ -x "$service" ]; then
+        "$service" restart || log "Warning: could not restart $service"
+    fi
+done
 log "Uninstall complete."
-log "Config backup: ${BACKUP}/lan_device_guard (if it existed)."
-log "Rollback path:"
-log "  cp ${BACKUP}/lan_device_guard /etc/config/lan_device_guard"
-log "  sh /tmp/install-lan-traffic-guard.sh"
-exit 0
