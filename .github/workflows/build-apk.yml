@@ -1,51 +1,120 @@
-name: Preview LuCI design and build test packages
+name: Test, build and release OpenWrt packages
 on:
+  pull_request:
   workflow_dispatch:
   push:
-    branches: [preview/modern-luci-r5]
-    paths:
-      - build_apk.py
-      - build.py
-      - root/**
-      - htdocs/**
-      - po/**
-      - tests/**
-      - .github/workflows/build-apk.yml
+    branches: [main, preview/modern-luci-r5]
+    tags: ['v*-r*']
+
 permissions:
   contents: read
+
 jobs:
-  build:
+  checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Test LuCI frontend and accounting
+        with:
+          persist-credentials: false
+      - name: Reject committed packages
+        run: |
+          if git ls-files -- '*.ipk' '*.apk' | grep .; then
+            echo "Remove package binaries from Git" >&2
+            exit 1
+          fi
+      - name: Check shell scripts (OpenWrt ash)
+        run: |
+          shellcheck --version
+          shellcheck -s dash -S warning -f gcc install.sh uninstall.sh root/usr/libexec/* root/etc/init.d/* tests/*.sh
+      - name: Run host tests
+        if: success() || failure()
         run: |
           node --test tests/test_slider.js
-          python3 tests/test_accounting.py
-          sh -n install.sh
-      - name: Check responsive layout with mock clients
+          python3 -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Run browser tests
+        if: success() || failure()
         run: |
+          command -v google-chrome
+          node tests/test_slider_browser.js
           python3 -m pip install playwright
           python3 tests/preview_ui.py
-      - name: Build native APK with apk-tools 3
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build from clean sources
+        id: pack
         run: |
-          docker run --rm -v "$PWD:/src" -w /src alpine:3.23 sh -ec '
+          version=$(python3 -c 'import build_apk; print(build_apk.VERSION)')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$version"
+            grep -Fx "VERSION=$version" install.sh
+          fi
+          mkdir source dist
+          git archive HEAD build.py build_apk.py root htdocs po LICENSE | tar -x -C source
+          docker run --rm -v "$PWD/source:/src" -w /src alpine:3.23 sh -ec '
             apk add --no-cache python3
-            apk --version
             python3 build_apk.py
           '
-          sha256sum luci-app-lan-traffic-guard_1.1.0-6_all.ipk > SHA256SUMS
-          sha256sum -c SHA256SUMS
-          sha256sum -c SHA256SUMS.apk
-      - name: Upload packages and checksums
-        uses: actions/upload-artifact@v4
+          cp source/*.apk source/*.ipk dist/
+          cd dist
+          sha256sum *.ipk > SHA256SUMS
+          sha256sum *.apk > SHA256SUMS.apk
+          sha256sum -c SHA256SUMS SHA256SUMS.apk
+      - uses: actions/upload-artifact@v4
+        id: upload
         with:
-          name: LAN-Traffic-Guard-Plus-1.1.0-r6
-          path: |
-            luci-app-lan-traffic-guard-1.1.0-r6.apk
-            luci-app-lan-traffic-guard_1.1.0-6_all.ipk
-            SHA256SUMS.apk
-            SHA256SUMS
-            ltg*.png
+          name: OpenWrt-CI
+          path: dist/
           if-no-files-found: error
+
+  verify:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: dist
+      - name: Verify the exact release files on every build
+        working-directory: dist
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          test -s "luci-app-lan-traffic-guard-$VERSION.apk"
+          test -s "luci-app-lan-traffic-guard_${VERSION/-r/-}_all.ipk"
+          test "$(ls -A | wc -l)" -eq 4
+          sha256sum -c SHA256SUMS SHA256SUMS.apk
+
+  release:
+    needs: [checks, build, verify]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: dist
+      - name: Release only files from this run
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -c SHA256SUMS SHA256SUMS.apk
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            --title "LAN Traffic Guard Plus ${GITHUB_REF_NAME#v}" \
+            ./*.apk ./*.ipk SHA256SUMS SHA256SUMS.apk
