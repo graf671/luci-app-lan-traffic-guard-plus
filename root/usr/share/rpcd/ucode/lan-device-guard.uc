@@ -428,7 +428,7 @@ function valid_settings(c) {
 	}
 	for (let h, p in c.profiles)
 		if (type(p) != 'object' || type(p.registered) != 'bool' || type(p.name) != 'string' ||
-		    length(p.name) > 128 || match(p.name, /[<>\x00-\x1f]/) || !valid_rate(p.up) ||
+		    length(p.name) > 128 || match(p.name, /[<>[:cntrl:]]/) || !valid_rate(p.up) ||
 		    type(p.icon) != 'string' || !match(p.icon, /^(auto|phone|pc|tv|router|tablet|iot|game)$/)) return false;
 	for (let h, l in c.limits)
 		if (type(l) != 'object' || !is_ipv4(l.ip) || !valid_rate(l.rate) || !l.rate) return false;

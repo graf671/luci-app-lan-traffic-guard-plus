@@ -32,10 +32,12 @@ jobs:
         run: |
           mkdir -p /tmp/ltg-root
           cd /tmp/ltg-root
-          url=https://downloads.openwrt.org/releases/24.10.2/targets/x86/64
-          file=openwrt-24.10.2-x86-64-rootfs.tar.gz
-          curl -4 --max-time 35 -fsSLO "$url/$file"
-          curl -4 --max-time 35 -fsSL "$url/sha256sums" | grep -F "$file" | sha256sum -c -
+          file=openwrt-25.12.6-x86-64-rootfs.tar.gz
+          digest=55e52bb34de582a1ebe56bd50f94ff54ac7c77f5bca9cae807656d1930456da4
+          for host in downloads.openwrt.org downloads.cdn.openwrt.org mirror-03.infra.openwrt.org; do
+            curl -4 --max-time 80 --connect-timeout 8 -fsSL "https://$host/releases/25.12.6/targets/x86/64/$file" -o "$file" && echo "$digest  $file" | sha256sum -c - && break
+          done
+          echo "$digest  $file" | sha256sum -c -
           docker import "$file" ltg-test
           cd "$GITHUB_WORKSPACE"
           sed '/^return { .*methods };/d' root/usr/share/rpcd/ucode/lan-device-guard.uc > /tmp/backend.uc
