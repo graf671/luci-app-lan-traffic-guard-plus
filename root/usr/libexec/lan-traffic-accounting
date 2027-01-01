@@ -76,8 +76,8 @@ presence() {
                 }
                 if(live[m]) last[m]=now
                 if(!(m in last) || now-last[m]>90) {
-                    if(!(m in packets) || packets[m]<0) continue
-                    start[m]=-1; last[m]=-1; source[m]="idle"
+                    if((!(m in packets) || packets[m]<0) && (!(m in last) || last[m]<0 || now-last[m]>86400)) continue
+                    start[m]=-1; if(!(m in last)) last[m]=-1; source[m]="idle"
                 }
                 print "state",m,start[m],last[m],(m in packets ? packets[m] : -1),source[m],now
             }
@@ -126,9 +126,11 @@ case "$1" in
         while :; do
             sync || logger -t lan-traffic-accounting 'Could not reconcile IPv4 counters'
             presence
+            ubus call luci.lan-traffic-guard reconcile >/dev/null 2>&1 || logger -t lan-traffic-accounting "Policy service unavailable"
             sleep 10
         done
         ;;
+    interface) iface ;;
     reset)
         case "$2" in ????????????) ;; *) exit 2;; esac
         case "$2" in *[!0-9a-f]*) exit 2;; esac

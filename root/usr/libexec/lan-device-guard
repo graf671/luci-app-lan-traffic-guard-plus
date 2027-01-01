@@ -128,6 +128,8 @@ add_limit() {
 }
 
 apply() {
+	rm -f /tmp/ltg-plan
+	nft delete table inet ltg_guests 2>/dev/null || true
 	local err
 
 	IFACE=$(lan_iface) || fail "$EXIT_NO_IFACE" 'no lan interface: could not determine the LAN device'
@@ -156,6 +158,8 @@ apply() {
 }
 
 clear() {
+	rm -f /tmp/ltg-plan
+	nft delete table inet ltg_guests 2>/dev/null || true
 	IFACE=$(lan_iface)
 	[ -n "$IFACE" ] || return 0
 	teardown
@@ -276,6 +280,8 @@ uninstall_del_rule() {
 # Never touch foreign firewall rules, the Tachyon/Podcop proxy tables, or a
 # foreign SQM/QoS qdisc (teardown only removes an `htb 1: root`).
 uninstall() {
+	rm -f /tmp/ltg-plan
+	nft delete table inet ltg_guests 2>/dev/null || true
 	local iface
 	/etc/init.d/lan-traffic-accounting stop 2>/dev/null
 	/etc/init.d/lan-traffic-accounting disable 2>/dev/null
@@ -302,7 +308,66 @@ uninstall() {
 	/etc/init.d/firewall reload >/dev/null 2>&1 || true
 }
 
+# The RPC backend supplies one validated row per LAN client. A shared
+# download class and a single nft byte bucket are used for the group.
+policy() {
+	local ip mac down up shared deny cls group= groupmac= groupup=0 err batch
+	IFACE=$(lan_iface) || fail 1 'LAN unavailable'
+	case "$IFACE" in ''|*[!a-zA-Z0-9_.:-]*) fail 1 'Bad interface' ;; esac
+	batch=$(mktemp /tmp/ltg-nft.XXXXXX) || exit 5
+	trap "rm -f $batch" EXIT
+	printf '%s\n' 'add table inet ltg_guests' 'delete table inet ltg_guests' > "$batch"
+	if grep -q ' [1-9][0-9]* [01] [01]$\| 1$' /tmp/ltg-plan; then
+		{
+			echo 'add table inet ltg_guests'
+			echo 'add chain inet ltg_guests ingress { type filter hook prerouting priority -183; policy accept; }'
+			echo 'add rule inet ltg_guests ingress fib daddr type { local, broadcast, multicast } return'
+			echo 'add rule inet ltg_guests ingress meta l4proto ipv6-icmp return'
+		} >> "$batch"
+	fi
+	teardown
+	LIMIT_COUNT=0
+	while read -r ip mac down up shared deny; do
+		case "$mac" in ''|*[!0-9a-f:]*) continue;; esac
+		case "$ip" in ''|*[!0-9.]*) continue;; esac
+		case "$down$up$shared$deny" in *[!0-9]*) exit 5;; esac
+		if [ "$deny" = 1 ]; then
+			printf 'add rule inet ltg_guests ingress iifname "%s" ether saddr %s counter drop\n' "$IFACE" "$mac" >> "$batch"
+			continue
+		fi
+		if [ "$up" -gt 0 ]; then
+			if [ "$shared" = 1 ]; then
+				groupmac="${groupmac:+$groupmac, }$mac"
+				groupup=$up
+			else
+				printf 'add rule inet ltg_guests ingress iifname "%s" ether saddr %s limit rate over %s bytes/second burst 16 kbytes counter drop\n' "$IFACE" "$mac" "$((up * 125))" >> "$batch"
+			fi
+		fi
+		[ "$down" -gt 0 ] || continue
+		if [ "$LIMIT_COUNT" = 0 ]; then
+			command -v tc >/dev/null || fail 2 'tc missing'
+			err=$(tc qdisc add dev "$IFACE" root handle 1: htb default 2 2>&1) || classify_qdisc_err "$err"
+			tc class add dev "$IFACE" parent 1: classid 1:1 htb rate "$ROOT_RATE" || exit 5
+			tc class add dev "$IFACE" parent 1:1 classid 1:2 htb rate "$ROOT_RATE" || exit 5
+		fi
+		if [ "$shared" = 1 ] && [ -n "$group" ]; then
+			cls=$group
+		else
+			LIMIT_COUNT=$((LIMIT_COUNT+1))
+			cls=$((LIMIT_COUNT+2))
+			[ "$shared" = 0 ] || group=$cls
+			tc class add dev "$IFACE" parent 1:1 classid "1:$cls" htb rate "${down}kbit" ceil "${down}kbit" || exit 5
+		fi
+		err=$(tc filter add dev "$IFACE" parent 1: protocol ip prio 1 u32 match ip dst "$ip/32" flowid "1:$cls" 2>&1) || classify_filter_err "$err" "$ip"
+	done < /tmp/ltg-plan
+	if [ -n "$groupmac" ]; then
+		printf 'add rule inet ltg_guests ingress iifname "%s" ether saddr { %s } limit rate over %s bytes/second burst 16 kbytes counter drop\n' "$IFACE" "$groupmac" "$((groupup * 125))" >> "$batch"
+	fi
+	nft -f "$batch" || exit 5
+}
+
 case "$1" in
+	policy) policy ;;
 	apply)
 		apply
 		;;

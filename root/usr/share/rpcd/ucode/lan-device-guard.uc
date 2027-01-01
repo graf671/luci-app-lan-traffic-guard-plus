@@ -45,7 +45,7 @@
 // loopback are never affected.
 
 import { cursor } from 'uci';
-import { readfile, popen } from 'fs';
+import { readfile, popen, writefile, unlink } from 'fs';
 
 const CONFIG = 'lan_device_guard';
 const FW = 'firewall';
@@ -139,17 +139,19 @@ function run(cmd) {
 // keyed by normalised MAC: { ip, hostname }.
 function read_clients() {
 	let clients = {};
+	let dev = trim(run('/usr/libexec/lan-traffic-accounting interface').out);
+	if (!match(dev, /^[a-zA-Z0-9_.:-]+$/)) return clients;
 	let leases = '';
 
 	try { leases = readfile('/tmp/dhcp.leases'); } catch (e) { leases = ''; }
 
-	for (let line in split(leases, '\n')) {
+	for (let line in split(leases || '', '\n')) {
 		if (line == '')
 			continue;
 
 		let f = split(line, /[ \t]+/);
 
-		if (length(f) < 4)
+		if (length(f) < 4 || (+f[0] > 0 && +f[0] < time()))
 			continue;
 
 		let hex = norm_mac(f[1]);
@@ -169,16 +171,16 @@ function read_clients() {
 			clients[hex].hostname = host;
 	}
 
-	let neigh = run('ip neigh');
+	let neigh = run('ip -4 neigh show dev ' + dev);
 
 	for (let line in split(neigh.out, '\n')) {
-		let m = match(line, /^([0-9.]+)\s+dev\s+\S+\s+lladdr\s+([0-9a-f:]+)/);
+		let m = match(line, /^([0-9.]+)\s+(dev\s+\S+\s+)?lladdr\s+([0-9a-f:]+)/);
 
 		if (!m)
 			continue;
 
 		let ip = m[1];
-		let hex = norm_mac(m[2]);
+		let hex = norm_mac(m[3]);
 
 		if (!hex)
 			continue;
@@ -186,8 +188,9 @@ function read_clients() {
 		if (!clients[hex])
 			clients[hex] = { ip: null, hostname: null };
 
-		if (!clients[hex].ip)
-			clients[hex].ip = ip;
+		for (let other, client in clients)
+			if (other != hex && client.ip == ip) delete clients[other];
+		clients[hex].ip = ip;
 	}
 
 	return clients;
@@ -329,6 +332,8 @@ function read_presence() {
 		let online = +f[2] >= 0 && +f[2] <= uptime && +f[3] >= 0 && uptime - (+f[3]) <= 90;
 		result[f[1]] = {
 			online: online,
+			last: +f[3] >= 0 ? time() - (uptime - (+f[3])) : null,
+			duration: online ? uptime - (+f[2]) : null,
 			since: online ? time() - (uptime - (+f[2])) : null,
 			approx: f[5] != 'wifi'
 		};
@@ -336,7 +341,158 @@ function read_presence() {
 	return result;
 }
 
+const PLAN = '/tmp/ltg-plan';
+
+function settings() {
+	let u = cursor(), profiles = {}, blocks = {};
+	u.load(CONFIG);
+	for (let id, s in u.get_all(CONFIG)) {
+		let h = norm_mac(s.mac);
+		if (s['.type'] == 'profile' && h)
+			profiles[h] = { registered: s.registered == '1', name: s.label || '', icon: s.icon || 'auto', up: +(s.up || 0) };
+	}
+	for (let rule in firewall_rules())
+		if (rule.src_ip)
+			blocks[rule.mac] = rule.src_ip;
+		else if (!blocks[rule.mac])
+			blocks[rule.mac] = '';
+	let s = u.get_all(CONFIG, 'settings') || {};
+	return { schema: 1, profiles, blocks, limits: read_limits(), policy: {
+		auto: s.auto == '1', mode: s.mode || 'off',
+		down: +(s.down || 0), up: +(s.up || 0)
+	} };
+}
+
+function put_profile(u, h, p) {
+	let id = 'dev_' + h;
+	if (!u.get(CONFIG, id))
+		u.set(CONFIG, id, 'profile');
+	u.set(CONFIG, id, 'mac', mac_colon(h));
+	u.set(CONFIG, id, 'registered', p.registered ? '1' : '0');
+	u.set(CONFIG, id, 'label', p.name);
+	u.set(CONFIG, id, 'icon', p.icon);
+	u.set(CONFIG, id, 'up', '' + p.up);
+}
+
+function effective(cfg, h) {
+	let p = cfg.profiles[h], g = cfg.policy;
+	let guest = !p?.registered && g.mode != 'off';
+	return {
+		down: guest ? g.down : (cfg.limits[h]?.rate || 0),
+		up: guest ? g.up : (p?.up || 0),
+		shared: guest && g.mode == 'shared',
+		deny: guest && g.mode == 'deny',
+		guest: guest
+	};
+}
+
+function reconcile(force) {
+	let cfg = settings(), clients = read_clients(), lines = [];
+	let u = cursor(), dirty = false;
+	u.load(CONFIG);
+	for (let h in sort(keys(clients))) {
+		let c = clients[h];
+		if (!is_ipv4(c.ip)) continue;
+		if (cfg.policy.auto && !cfg.profiles[h]) {
+			let p = { registered: true, name: '', icon: 'auto', up: 0 };
+			put_profile(u, h, p);
+			cfg.profiles[h] = p;
+			dirty = true;
+		}
+		let e = effective(cfg, h);
+		if (e.down || e.up || e.deny)
+			push(lines, join(' ', [c.ip, mac_colon(h), e.down, e.up, e.shared ? 1 : 0, e.deny ? 1 : 0]));
+	}
+	if (dirty && !u.commit(CONFIG)) return { rc: 5, out: 'UCI commit failed' };
+	let plan = length(lines) ? join('\n', lines) + '\n' : '';
+	if (!force && readfile(PLAN) == plan) return { rc: 0 };
+	if (writefile(PLAN, plan) == null) return { rc: 5, out: 'Cannot write policy' };
+	let r = run(HELPER + ' policy');
+	if (r.rc) unlink(PLAN);
+	return r;
+}
+
+function valid_rate(n) {
+	return type(n) == 'int' && n >= 0 && n <= 1000000;
+}
+
+function valid_settings(c) {
+	if (type(c) != 'object' || c.schema !== 1 || type(c.policy) != 'object') return false;
+	let g = c.policy;
+	if (type(g.auto) != 'bool' || type(g.mode) != 'string' || !match(g.mode, /^(off|each|shared|deny)$/) ||
+	    !valid_rate(g.down) || !valid_rate(g.up)) return false;
+	for (let map in [c.profiles, c.blocks, c.limits]) {
+		if (type(map) != 'object' || length(keys(map)) > 512) return false;
+		for (let h in keys(map))
+			if (!match(h, /^[0-9a-f]{12}$/)) return false;
+	}
+	for (let h, p in c.profiles)
+		if (type(p) != 'object' || type(p.registered) != 'bool' || type(p.name) != 'string' ||
+		    length(p.name) > 128 || match(p.name, /[<>\x00-\x1f]/) || !valid_rate(p.up) ||
+		    type(p.icon) != 'string' || !match(p.icon, /^(auto|phone|pc|tv|router|tablet|iot|game)$/)) return false;
+	for (let h, l in c.limits)
+		if (type(l) != 'object' || !is_ipv4(l.ip) || !valid_rate(l.rate) || !l.rate) return false;
+	for (let h, ip in c.blocks)
+		if (ip !== '' && !is_ipv4(ip)) return false;
+	return true;
+}
+
+function restore_blocks(c) {
+	let u = cursor();
+	u.load(FW);
+	for (let rule in firewall_rules()) u['delete'](FW, rule.section);
+	for (let h, ip in c.blocks) {
+		for (let kind in ['src_mac', 'src_ip']) {
+			if (kind == 'src_ip' && !ip) continue;
+			let id = u.add(FW, 'rule');
+			u.set(FW, id, 'name', PREFIX + h + (kind == 'src_ip' ? '_ipv4' : ''));
+			u.set(FW, id, 'src', 'lan');
+			u.set(FW, id, kind, kind == 'src_ip' ? ip : mac_colon(h));
+			u.set(FW, id, 'dest', '*');
+			u.set(FW, id, 'target', 'DROP');
+		}
+	}
+	return u.commit(FW) && run('/etc/init.d/firewall reload').rc == 0 && run(HELPER + ' fw').rc == 0;
+}
+
+function save_settings(c, restore) {
+	let u = cursor(), g = c.policy;
+	u.load(CONFIG);
+	for (let id, s in u.get_all(CONFIG))
+		if (s['.type'] == 'profile' || (restore && s['.type'] == 'limit')) u['delete'](CONFIG, id);
+	if (!u.get(CONFIG, 'settings')) u.set(CONFIG, 'settings', 'lan_device_guard');
+	u.set(CONFIG, 'settings', 'auto', g.auto ? '1' : '0');
+	u.set(CONFIG, 'settings', 'mode', g.mode);
+	u.set(CONFIG, 'settings', 'down', '' + g.down);
+	u.set(CONFIG, 'settings', 'up', '' + g.up);
+	for (let h, p in c.profiles) put_profile(u, h, p);
+	if (restore) {
+		for (let h, l in c.limits) {
+			let id = u.add(CONFIG, 'limit');
+			u.set(CONFIG, id, 'mac', mac_colon(h));
+			u.set(CONFIG, id, 'ip', l.ip);
+			u.set(CONFIG, id, 'rate', '' + l.rate);
+		}
+	}
+	if (!u.commit(CONFIG) || (restore && !restore_blocks(c))) return false;
+	return reconcile(true).rc == 0;
+}
+
+function configure(args) {
+	let before = settings(), c = settings(), data;
+	try { data = json(args.data); } catch (e) { return { ok: false, message: 'Invalid JSON' }; }
+	let restore = args.action == 'import';
+	if (restore) c = data;
+	else if (args.action == 'policy') c.policy = data;
+	else if (args.action == 'profile' && norm_mac(args.mac)) c.profiles[norm_mac(args.mac)] = data;
+	else return { ok: false, message: 'Invalid action' };
+	if (!valid_settings(c)) return { ok: false, message: 'Invalid settings' };
+	if (save_settings(c, restore)) return { ok: true };
+	return { ok: false, message: save_settings(before, restore) ? 'Apply failed, previous settings restored' : 'Restore failed' };
+}
+
 function list() {
+	let cfg = settings();
 	let clients = read_clients();
 	let limits = read_limits();
 	let rules = firewall_rules();
@@ -349,8 +505,15 @@ function list() {
 	for (let r in rules)
 		blocked[r.mac] = true;
 
+	for (let h in keys(cfg.profiles))
+		if (!clients[h]) clients[h] = {};
 	for (let hex, c in clients) {
+		let e = effective(cfg, hex);
 		push(out, {
+			profile: cfg.profiles[hex],
+			effective: e,
+			last_seen: presence[hex]?.last,
+			duration: presence[hex]?.duration,
 			mac: mac_colon(hex),
 			ip: c.ip,
 			hostname: c.hostname,
@@ -555,7 +718,7 @@ function set_limit(args) {
 
 	u.commit(CONFIG);
 
-	let r = run(HELPER + ' apply');
+	let r = reconcile(true);
 
 	if (r.rc != 0) {
 		// /usr/libexec/lan-device-guard exits with a precise code so we can
@@ -579,6 +742,12 @@ function set_limit(args) {
 }
 
 const methods = {
+	settings: { call: function() { return settings(); } },
+	reconcile: { call: function() { return reconcile(false); } },
+	configure: {
+		args: { action: 'string', mac: 'string', data: 'string' },
+		call: function(request) { return configure(request.args); }
+	},
 	reset_traffic: {
 		args: { mac: 'string' },
 		call: function(request) { return reset_traffic(request.args); }

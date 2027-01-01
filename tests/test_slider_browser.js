@@ -164,7 +164,7 @@ function buildHarness(moduleSrc) {
 		'	check("select has cbi-input-select class", select && select.className.indexOf("cbi-input-select") !== -1);',
 		'	check("select has an accessible label", select && !!select.getAttribute("aria-label"));',
 		'	check("select is not disabled", select && select.disabled === false);',
-		'	check("select has 10 options", select && select.options.length === 10);',
+		'	check("select has 17 options", select && select.options.length === 17);',
 		'	check("first option is No limit (rate 0)", select && select.options[0].value === "0");',
 		'	check("first option text is No limit", select && select.options[0].textContent === "No limit");',
 		'	check("Apply is a real button", apply && apply.tagName === "BUTTON" && apply.getAttribute("type") === "button");',

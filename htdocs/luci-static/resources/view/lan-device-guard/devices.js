@@ -5,6 +5,54 @@
 'require ui';
 'require poll';
 
+var getSettings = rpc.declare({object:'luci.lan-traffic-guard', method:'settings'});
+var changeSettings = rpc.declare({object:'luci.lan-traffic-guard', method:'configure', params:['action','mac','data']});
+var icons = {auto:'◈', phone:'📱', pc:'💻', tv:'📺', router:'📡', tablet:'📲', iot:'💡', game:'🎮'};
+function deviceIcon(c) {
+	var key = (c.profile || {}).icon;
+	if (!key || key === 'auto') {
+		var h = c.hostname || '';
+		key = /tv|bravia/i.test(h) ? 'tv' : /iphone|android|honor|galaxy|redmi|phone/i.test(h) ? 'phone' :
+			/laptop|desktop|macbook|pc/i.test(h) ? 'pc' : /router|openwrt/i.test(h) ? 'router' : 'auto';
+	}
+	return icons[key] || icons.auto;
+}
+function button(label, fn) {
+	return E('button', {type:'button','class':'cbi-button',click:fn},label);
+}
+function choice(items, value) {
+	var el = E('select', {}, Object.keys(items).map(function(key){return E('option',{value:key},items[key]);}));
+	el.value = value;
+	return el;
+}
+function field(label, el) {
+	return E('label',{style:'display:grid;gap:5px;margin:12px 0'},[label,el]);
+}
+function rateInput(n) {
+	return E('input',{type:'number',min:'0',max:'1000',step:'0.001',value:String((n || 0)/1000),required:'required'});
+}
+function rateNumber(el) {
+	if (!el.reportValidity()) return null;
+	return Math.round(Number(el.value)*1000);
+}
+function dialog(title, fields, save) {
+	ui.showModal(title, fields.concat([E('div',{'class':'right'},[
+		button(_('Cancel'),function(){ui.hideModal();}), ' ',
+		button(_('Apply'),function(ev){
+			var el=ev.currentTarget;
+			el.disabled=true;
+			Promise.resolve().then(save).finally(function(){el.disabled=false;});
+		})
+	])]));
+}
+function elapsed(t) {
+	return Math.floor(t/3600) + ':' + ('0'+Math.floor(t/60)%60).slice(-2) + ':' + ('0'+t%60).slice(-2);
+}
+function isLimited(c) {
+	var e = c.effective || {};
+	return !e.deny && (e.guest ? e.down>0 || e.up>0 : c.limit>0 || e.up>0);
+}
+
 var callList = rpc.declare({
 	object: 'luci.lan-traffic-guard',
 	method: 'list',
@@ -42,7 +90,7 @@ var callSetLimit = rpc.declare({
 
 // Preset rates in kbit/s, shown as a native <select>. The label is derived by
 // formatRate() so it stays i18n-clean (e.g. "No limit", "64 kbit/s", "1 Mbit/s").
-var RATES = [ 0, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384 ];
+var RATES = [ 0, 64, 128, 256, 512, 1000, 1024, 2000, 2048, 4096, 5000, 8192, 10000, 16384, 20000, 50000, 100000 ];
 
 // All styling is confined to this view. Inherit the active LuCI theme.
 var CSS = `
@@ -129,8 +177,8 @@ var CSS = `
 
 function summaryCounts(list) {
 	return [list.length, list.filter(function(c){return c.online;}).length,
-		list.filter(function(c){return c.limit > 0;}).length,
-		list.filter(function(c){return c.blocked;}).length];
+		list.filter(function(c){return isLimited(c);}).length,
+		list.filter(function(c){return c.blocked || (c.effective || {}).deny;}).length];
 }
 
 function summaryCard(label, count, path) {
@@ -145,10 +193,10 @@ function formatRate(rate) {
 	if (!rate || rate <= 0)
 		return _('No limit');
 
-	if (rate < 1024 || rate % 1024 !== 0)
+	if (rate < 1000 || rate % 1000 !== 0)
 		return '%d %s'.format(rate, _('kbit/s'));
 
-	return '%d %s'.format(rate / 1024, _('Mbit/s'));
+	return '%d %s'.format(rate / 1000, _('Mbit/s'));
 }
 
 function unwrapClients(value) {
@@ -210,16 +258,87 @@ function connectionBadge(client) {
 }
 
 function statusBadge(client) {
-	if (client.blocked)
+	if (client.blocked || (client.effective || {}).deny)
 		return E('span', { 'class': 'ltg-state ltg-blocked' }, _('Blocked'));
 
-	if (client.limit > 0)
+	if (isLimited(client))
 		return E('span', { 'class': 'ltg-state ltg-limited' }, _('Rate limited'));
 
 	return E('span', { 'class': 'ltg-state' }, _('Allowed'));
 }
 
 return view.extend({
+		configure: function(action, mac, data) {
+		var self=this;
+		return changeSettings(action,mac,JSON.stringify(data)).then(function(r){
+			if (!r || !r.ok) return self.notifyError(r);
+			ui.hideModal();
+			if (action==='import') self.pendingLimits=Object.create(null);
+			self.focused=false;
+			return self.refresh();
+		}).catch(function(e){self.notifyError(e);});
+	},
+
+	deviceDialog: function(c) {
+		var self=this, p=c.profile||{};
+		var name=E('input',{type:'text',maxlength:'32',value:p.name||'',placeholder:c.hostname||c.mac});
+		var icon=choice({auto:_('Automatic'),phone:'📱 '+_('Phone'),pc:'💻 '+_('Computer'),tv:'📺 TV',
+			router:'📡 '+_('Router'),tablet:'📲 '+_('Tablet'),iot:'💡 IoT',game:'🎮 '+_('Console')},p.icon||'auto');
+		var reg=choice({yes:_('Registered'),no:_('Guest')},p.registered?'yes':'no');
+		var up=rateInput(p.up);
+		dialog(c.mac, [field(_('Registration'),reg),field(_('Device name'),name),field(_('Icon'),icon),
+			field(_('Upload (Mbit/s)'),up),E('small',{},_('Zero means unlimited. Guest policy takes priority.'))],function(){
+			var rate=rateNumber(up);
+			if (rate===null) return;
+			return self.configure('profile',c.mac,{registered:reg.value==='yes',icon:icon.value,name:name.value.trim(),up:rate});
+		});
+	},
+
+	policyDialog: function() {
+		var self=this;
+		return getSettings().then(function(cfg){
+			var p=cfg.policy;
+			var auto=choice({manual:_('Manual'),auto:_('Automatic')},p.auto?'auto':'manual');
+			var mode=choice({off:_('Disabled'),each:_('Per guest'),shared:_('Shared by all guests'),deny:_('Block Internet')},p.mode);
+			var down=rateInput(p.down), up=rateInput(p.up);
+			dialog(_('Guest policy'),[field(_('Registration'),auto),E('small',{},_('Automatic registration trusts all detected devices without a saved profile.')),
+				field(_('Guest policy'),mode),field(_('Download (Mbit/s)'),down),field(_('Upload (Mbit/s)'),up),
+				E('small',{},_('Zero means unlimited. Guest policy takes priority.'))],function(){
+				var d=rateNumber(down),u=rateNumber(up);
+				if (d===null || u===null) return;
+				if (mode.value==='deny' && !window.confirm(_('Block Internet for all guests?'))) return;
+				return self.configure('policy','',{auto:auto.value==='auto',mode:mode.value,down:d,up:u});
+			});
+		}).catch(function(e){self.notifyError(e);});
+	},
+
+	toolbar: function() {
+		var self=this;
+		return E('div',{'class':'ltg-tools'},[
+			button(_('Guest policy'),function(){self.policyDialog();}),
+			button(_('Export settings'),function(){
+				getSettings().then(function(cfg){
+					var link=document.createElement('a');
+					link.href=URL.createObjectURL(new Blob([JSON.stringify(cfg,null,2)],{type:'application/json'}));
+					link.download='lan-traffic-guard.json';link.click();
+					setTimeout(function(){URL.revokeObjectURL(link.href);},2000);
+				}).catch(function(e){self.notifyError(e);});
+			}),
+			button(_('Import settings'),function(){
+				var file=E('input',{type:'file',accept:'.json',style:'max-width:100%'});
+				dialog(_('Import settings'),[E('p',{},_('Replace device profiles, limits, blocks and guest policy?')),file],function(){
+					var f=file.files[0];
+					if (!f || f.size>262144) return self.notifyError({message:_('Select a JSON file up to 256 KiB')});
+					return f.text().then(function(s){
+						var cfg=JSON.parse(s);
+						if (cfg.schema!==1) throw Error(_('Invalid settings'));
+						if (window.confirm(_('Replace device profiles, limits, blocks and guest policy?'))) return self.configure('import','',cfg);
+					}).catch(function(e){self.notifyError(e);});
+				});
+			})
+		]);
+	},
+
 	load: function() {
 		return Promise.all([ callList(), callStatus() ]);
 	},
@@ -235,7 +354,7 @@ return view.extend({
 		this.focused = false;
 
 		this.tableBody = E('tbody', {});
-		this.style = E('style', {}, CSS);
+		this.style = E('style', {}, CSS + '#ltg .ltg-tools{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}#ltg .ltg-tools button{max-width:100%;white-space:normal}#ltg .ltg-edit{padding:3px 7px;font-size:12px;margin-top:6px}#ltg td{overflow-wrap:anywhere}');
 
 		var list = unwrapClients(data[0]);
 		var counts = summaryCounts(list);
@@ -260,10 +379,10 @@ return view.extend({
 		return E('div', { id:'ltg', 'class': dark ? 'ltg-dark' : '' }, [
 			this.style,
 			E('div', { 'class':'ltg-top' }, [
-				E('div', { 'class':'ltg-title', role:'heading', 'aria-level':'2' }, _('LAN Device Guard')),
+				E('div', { 'class':'ltg-title', role:'heading', 'aria-level':'2' }, _('LAN Device Guard') + ' · 1.2.0-r1'),
 				E('a', { 'class':'ltg-donate', href:'https://donate.zks95.ugnss.ru/donate', target:'_blank', rel:'noopener noreferrer', title:_('Support original author') }, '♡ ' + _('Thank you') + ' · ' + _('Support original author') + ' ↗')
 			]),
-			stats,
+			stats, this.toolbar(),
 			E('div', { 'class':'ltg-panel' }, [
 				E('div', { 'class':'ltg-head' }, [E('span', {}, _('Device list')), E('small', {}, _('Newest connections first'))]),
 				table
@@ -431,16 +550,25 @@ return view.extend({
 	renderRow: function(client) {
 		var self = this;
 		client = client || {};
-		var host = client.hostname || client.ip || client.mac || '—';
-		var identity = [E('strong', { 'class':'ltg-host' }, host)];
+		var profile=client.profile || {};
+		var host = profile.name || client.hostname || client.ip || client.mac || '—';
+		var identity = [E('strong', { 'class':'ltg-host' }, deviceIcon(client)+' '+host)];
 		if (client.ip && client.ip !== host)
 			identity.push(E('div', {}, client.ip));
 		if (client.mac && client.mac !== host)
 			identity.push(E('small', {title:_('MAC address')}, client.mac));
 
+		var edit=button((profile.registered ? _('Registered') : _('Guest'))+' ✎',function(){self.deviceDialog(client);});
+		edit.className+=' ltg-edit';
+		identity.push(E('div',{},edit));
+		var state=[connectionBadge(client),statusBadge(client)];
+		if (client.online && client.duration!=null)
+			state.push(E('small',{},_('Duration')+' '+(client.online_approx?'≈ ':'')+elapsed(client.duration)));
+		if (client.last_seen)
+			state.push(E('small',{},_('Last seen')+' '+new Date(client.last_seen*1000).toLocaleString()));
 		return E('tr', {}, [
 			E('td', {}, identity),
-			E('td', {}, [connectionBadge(client), statusBadge(client)]),
+			E('td', {}, state),
 			E('td', { 'data-title': _('Traffic since reboot') }, self.renderTraffic(client)),
 			E('td', { 'data-title': _('Rate limit') }, self.renderRate(client)),
 			E('td', {}, [self.renderAction(client), E('small', {}, _('Dropped packets') + ': ' + (client.dropped || 0))])
@@ -505,7 +633,20 @@ return view.extend({
 			'click': function() { self.applyLimit(client, +select.value); }
 		}, _('Apply'));
 
-		return E('div', { 'class': 'lan-guard-rate' }, [ select, apply,
+		var custom=button(_('Custom rate'),function(){
+			var input=rateInput(+select.value);
+			dialog(_('Custom rate'),[field(_('Download (Mbit/s)'),input)],function(){
+				var n=rateNumber(input);
+				if (n===null) return;
+				ui.hideModal();
+				return self.applyLimit(client,n);
+			});
+		});
+		var e=client.effective||{};
+		if (e.guest) return E('div',{},[E('strong',{},e.deny?_('Block Internet'):e.shared?_('Shared by all guests'):_('Per guest')),
+			E('small',{},e.deny?'':'↓ '+formatRate(e.down)+' · ↑ '+formatRate(e.up))]);
+		return E('div', { 'class': 'lan-guard-rate' }, [ select, apply, E('div',{},custom),
+			E('small',{},'↑ '+formatRate(e.up)),
 			E('strong', { 'style': 'grid-column:1/-1' }, _('Configured limit') + ': ' + formatRate(exactRate(client.limit))) ]);
 	},
 
@@ -526,6 +667,7 @@ return view.extend({
 				'click': function() { self.handleUnblock(client); }
 			}, _('Unblock'));
 
+		if ((client.effective || {}).deny) return button(_("Guest policy"),function(){self.policyDialog();});
 		return E('button', {
 			'type': 'button',
 			'class': 'cbi-button cbi-button-remove',

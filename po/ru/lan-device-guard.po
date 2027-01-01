@@ -160,3 +160,96 @@ msgstr "Сначала недавно подключённые"
 
 msgid "Blocked devices"
 msgstr "Заблокировано"
+
+msgid "Automatic"
+msgstr "Автоматически"
+
+msgid "Phone"
+msgstr "Телефон"
+
+msgid "Computer"
+msgstr "Компьютер"
+
+msgid "Router"
+msgstr "Роутер"
+
+msgid "Tablet"
+msgstr "Планшет"
+
+msgid "Console"
+msgstr "Приставка"
+
+msgid "Registered"
+msgstr "Зарегистрирован"
+
+msgid "Guest"
+msgstr "Гость"
+
+msgid "Registration"
+msgstr "Регистрация"
+
+msgid "Device name"
+msgstr "Имя устройства"
+
+msgid "Icon"
+msgstr "Значок"
+
+msgid "Upload (Mbit/s)"
+msgstr "Отдача (Мбит/с)"
+
+msgid "Download (Mbit/s)"
+msgstr "Загрузка (Мбит/с)"
+
+msgid "Zero means unlimited. Guest policy takes priority."
+msgstr "0 — без ограничений. Для гостей приоритет имеют общие настройки."
+
+msgid "Manual"
+msgstr "Вручную"
+
+msgid "Disabled"
+msgstr "Отключено"
+
+msgid "Per guest"
+msgstr "Каждому отдельно"
+
+msgid "Shared by all guests"
+msgstr "На всех гостей"
+
+msgid "Block Internet"
+msgstr "Запретить интернет"
+
+msgid "Guest policy"
+msgstr "Настройки гостей"
+
+msgid "Automatic registration trusts all detected devices without a saved profile."
+msgstr "Авторегистрация добавит в доверенные все обнаруженные устройства без профиля."
+
+msgid "Block Internet for all guests?"
+msgstr "Запретить интернет всем незарегистрированным устройствам?"
+
+msgid "Export settings"
+msgstr "Экспорт настроек"
+
+msgid "Import settings"
+msgstr "Импорт настроек"
+
+msgid "Replace device profiles, limits, blocks and guest policy?"
+msgstr "Заменить профили, лимиты, блокировки и настройки гостей?"
+
+msgid "Select a JSON file up to 256 KiB"
+msgstr "Выберите файл JSON размером до 256 КиБ"
+
+msgid "Invalid settings"
+msgstr "Некорректные настройки"
+
+msgid "Duration"
+msgstr "В сети"
+
+msgid "Last seen"
+msgstr "Активность"
+
+msgid "Custom rate"
+msgstr "Свой лимит"
+
+msgid "Cancel"
+msgstr "Отмена"

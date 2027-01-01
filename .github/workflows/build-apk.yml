@@ -3,7 +3,7 @@ on:
   pull_request:
   workflow_dispatch:
   push:
-    branches: [main, preview/modern-luci-r5]
+    branches: [main, preview/modern-luci-r5, preview/registration-r1]
     tags: ['v*-r*']
 
 permissions:
@@ -27,6 +27,22 @@ jobs:
         run: |
           shellcheck --version
           shellcheck -s dash -S warning -f gcc install.sh uninstall.sh root/usr/libexec/* root/etc/init.d/* tests/*.sh
+      - name: Test RPC on isolated OpenWrt userspace
+        run: |
+          mkdir -p /tmp/ltg-root
+          cd /tmp/ltg-root
+          url=https://downloads.openwrt.org/releases/24.10.2/targets/x86/64
+          file=openwrt-24.10.2-x86-64-rootfs.tar.gz
+          curl -fsSLO "$url/$file"
+          curl -fsSL "$url/sha256sums" | grep -F "$file" | sha256sum -c -
+          docker import "$file" ltg-test
+          cd "$GITHUB_WORKSPACE"
+          sed '/^return { .*methods };/d' root/usr/share/rpcd/ucode/lan-device-guard.uc > /tmp/backend.uc
+          cat tests/openwrt.uc >> /tmp/backend.uc
+          docker run --rm --network none -v /tmp/backend.uc:/tmp/backend.uc:ro -v "$PWD/root/etc/config/lan_device_guard:/tmp/defaults:ro" ltg-test /bin/sh -ec '
+            cp /tmp/defaults /etc/config/lan_device_guard
+            mkdir -p /tmp/.uci
+            ucode /tmp/backend.uc'
       - name: Run host tests
         if: success() || failure()
         run: |

@@ -52,6 +52,7 @@ presence
             self.assertEqual(sample(160,tx=12)[a][2],'110')
             self.assertEqual(sample(230,tx=0)[a][2],'110')
             self.assertEqual(sample(260,tx=0)[a][2],'-1')
+            self.assertEqual(sample(261,tx=0)[a][3],"160")
             self.assertEqual(sample(270,tx=1)[a][2],'270')
 
 if __name__=='__main__': unittest.main()
