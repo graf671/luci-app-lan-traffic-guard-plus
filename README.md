@@ -28,6 +28,16 @@ wget -O /tmp/ltg-install.sh https://raw.githubusercontent.com/graf671/luci-app-l
 curl -fsSL https://raw.githubusercontent.com/graf671/luci-app-lan-traffic-guard-plus/main/install.sh -o /tmp/ltg-install.sh && sh /tmp/ltg-install.sh
 ```
 
+Для предварительной проверки без установки выполните
+
+```sh
+wget -O /tmp/ltg-install.sh https://raw.githubusercontent.com/graf671/luci-app-lan-traffic-guard-plus/main/install.sh && sh /tmp/ltg-install.sh --check
+```
+
+Режим `--check` показывает наличие семи зависимостей и свободное место. Отсутствующие пакеты перечисляются в отчёте и сами по себе не считаются ошибкой проверки. Минимум 256 КиБ на каждом из путей `/` и `/tmp` — предварительная оценка. Списки пакетов, зависимости и копии настроек могут потребовать больше места.
+
+При обычном запуске скрипт проверяет SHA256 пакета и сохраняет копии конфигураций приложения и firewall в `/root`. Только при нехватке зависимостей он обновляет списки и запрашивает у apk или opkg недостающие пакеты. Перед установкой приложения проверяются `tc -V` и наличие `nft`. Утилита `iw` необязательна и автоматически не устанавливается.
+
 ## Изменения в 1.1.0-r3
 
 Пользователь подтвердил работу обновлённого интерфейса на роутере с OpenWrt 25.12.6.
