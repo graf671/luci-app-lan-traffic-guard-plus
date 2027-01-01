@@ -253,3 +253,12 @@ msgstr "Свой лимит"
 
 msgid "Cancel"
 msgstr "Отмена"
+
+msgid "All devices"
+msgstr "Все"
+
+msgid "Registered devices"
+msgstr "Зарегистрированные"
+
+msgid "Guests"
+msgstr "Гости"

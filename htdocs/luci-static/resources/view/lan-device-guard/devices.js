@@ -29,7 +29,7 @@ function field(label, el) {
 	return E('label',{style:'display:grid;gap:5px;margin:12px 0'},[label,el]);
 }
 function rateInput(n) {
-	return E('input',{type:'number',min:'0',max:'1000',step:'0.001',value:String((n || 0)/1000),required:'required'});
+	return E('input',{type:'number',min:'0',max:'1000',step:'0.001',list:'ltg-presets',value:String((n || 0)/1000),required:'required'});
 }
 function rateNumber(el) {
 	if (!el.reportValidity()) return null;
@@ -315,6 +315,10 @@ return view.extend({
 	toolbar: function() {
 		var self=this;
 		return E('div',{'class':'ltg-tools'},[
+			E('datalist',{id:'ltg-presets'},[1,2,5,10,20,50,100].map(function(n){return E('option',{value:String(n)},n+' '+_('Mbit/s'));})),
+			button(_('All devices'),function(){self.filter='';self.refresh();}),
+			button(_('Registered devices'),function(){self.filter='registered';self.refresh();}),
+			button(_('Guests'),function(){self.filter='guest';self.refresh();}),
 			button(_('Guest policy'),function(){self.policyDialog();}),
 			button(_('Export settings'),function(){
 				getSettings().then(function(cfg){
@@ -354,7 +358,7 @@ return view.extend({
 		this.focused = false;
 
 		this.tableBody = E('tbody', {});
-		this.style = E('style', {}, CSS + '#ltg .ltg-tools{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}#ltg .ltg-tools button{max-width:100%;white-space:normal}#ltg .ltg-edit{padding:3px 7px;font-size:12px;margin-top:6px}#ltg td{overflow-wrap:anywhere}');
+		this.style = E('style', {}, CSS + '#ltg tr[hidden]{display:none!important}#ltg .ltg-tools{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}#ltg .ltg-tools button{max-width:100%;white-space:normal}#ltg .ltg-edit{padding:3px 7px;font-size:12px;margin-top:6px}#ltg td{overflow-wrap:anywhere}');
 
 		var list = unwrapClients(data[0]);
 		var counts = summaryCounts(list);
@@ -510,6 +514,7 @@ return view.extend({
 
 		var next = this.renderRow(client);
 		var prev = entry.tr;
+		next.hidden = prev.hidden;
 
 		if (prev.parentNode)
 			prev.parentNode.replaceChild(next, prev);
@@ -533,13 +538,15 @@ return view.extend({
 		this.rows = {};
 
 		var rows = clients.map(function(c) {
+			var visible=!self.filter || (self.filter==='registered')===!!(c.profile||{}).registered;
 			var tr = self.renderRow(c);
+			tr.hidden=!visible;
 
 			self.rows[c.mac] = { tr: tr, client: c };
 			return tr;
 		});
 
-		if (rows.length === 0)
+		if (!rows.some(function(tr){return !tr.hidden;}))
 			rows = [ E('tr', { 'class': 'tr placeholder' },
 				E('td', { 'class': 'td', 'colspan': 5 },
 					E('em', {}, _('There are no LAN clients right now.')))) ];

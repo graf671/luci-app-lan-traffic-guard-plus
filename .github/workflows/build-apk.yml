@@ -34,17 +34,18 @@ jobs:
           cd /tmp/ltg-root
           url=https://downloads.openwrt.org/releases/24.10.2/targets/x86/64
           file=openwrt-24.10.2-x86-64-rootfs.tar.gz
-          curl -fsSLO "$url/$file"
-          curl -fsSL "$url/sha256sums" | grep -F "$file" | sha256sum -c -
+          curl -4 --max-time 35 -fsSLO "$url/$file"
+          curl -4 --max-time 35 -fsSL "$url/sha256sums" | grep -F "$file" | sha256sum -c -
           docker import "$file" ltg-test
           cd "$GITHUB_WORKSPACE"
           sed '/^return { .*methods };/d' root/usr/share/rpcd/ucode/lan-device-guard.uc > /tmp/backend.uc
           cat tests/openwrt.uc >> /tmp/backend.uc
-          docker run --rm --network none -v /tmp/backend.uc:/tmp/backend.uc:ro -v "$PWD/root/etc/config/lan_device_guard:/tmp/defaults:ro" ltg-test /bin/sh -ec '
+          timeout 30 docker run --rm --network none -v /tmp/backend.uc:/tmp/backend.uc:ro -v "$PWD/root/etc/config/lan_device_guard:/tmp/defaults:ro" ltg-test /bin/sh -ec '
             cp /tmp/defaults /etc/config/lan_device_guard
             mkdir -p /tmp/.uci
             ucode /tmp/backend.uc'
       - name: Validate guest nftables rules in an isolated network namespace
+        if: success() || failure()
         run: |
           command -v nft || sudo apt-get install -y nftables
           python3 - <<'PY'
