@@ -23,7 +23,7 @@ with sync_playwright() as pw:
   assert 'null' not in cell and cell.count('192.168.2.112') == 1 and '02:00:00:00:00:02' in cell
   p.screenshot(path='ltg'+str(width)+'.png',full_page=True)
   for row in p.locator('#ltg tbody tr').all():
-   apply=row.locator('.lan-guard-rate button').bounding_box()
+   apply=row.locator('.lan-guard-rate button.cbi-button-apply').bounding_box()
    block=row.locator('td:last-child button').bounding_box()
    assert apply and block
    assert (apply['x']+apply['width'] <= block['x'] or

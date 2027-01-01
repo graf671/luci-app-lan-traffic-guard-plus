@@ -311,11 +311,11 @@ uninstall() {
 # The RPC backend supplies one validated row per LAN client. A shared
 # download class and a single nft byte bucket are used for the group.
 policy() {
-	local ip mac down up shared deny cls group= groupmac= groupup=0 err batch
+	local ip mac down up shared deny cls group='' groupmac='' groupup=0 err
 	IFACE=$(lan_iface) || fail 1 'LAN unavailable'
 	case "$IFACE" in ''|*[!a-zA-Z0-9_.:-]*) fail 1 'Bad interface' ;; esac
 	batch=$(mktemp /tmp/ltg-nft.XXXXXX) || exit 5
-	trap "rm -f $batch" EXIT
+	trap 'rm -f "$batch"' EXIT
 	printf '%s\n' 'add table inet ltg_guests' 'delete table inet ltg_guests' > "$batch"
 	if grep -q ' [1-9][0-9]* [01] [01]$\| 1$' /tmp/ltg-plan; then
 		{

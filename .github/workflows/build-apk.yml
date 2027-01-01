@@ -28,6 +28,7 @@ jobs:
           shellcheck --version
           shellcheck -s dash -S warning -f gcc install.sh uninstall.sh root/usr/libexec/* root/etc/init.d/* tests/*.sh
       - name: Test RPC on isolated OpenWrt userspace
+        if: success() || failure()
         run: |
           mkdir -p /tmp/ltg-root
           cd /tmp/ltg-root
@@ -43,6 +44,18 @@ jobs:
             cp /tmp/defaults /etc/config/lan_device_guard
             mkdir -p /tmp/.uci
             ucode /tmp/backend.uc'
+      - name: Validate guest nftables rules in an isolated network namespace
+        run: |
+          command -v nft || sudo apt-get install -y nftables
+          python3 - <<'PY'
+          import sys
+          from pathlib import Path
+          sys.path.insert(0,'tests')
+          from test_policy import Policy
+          for mode,shared,deny in [('each',0,0),('shared',1,0),('deny',0,1)]:
+              Path(mode+'.nft').write_text(Policy().apply(shared,deny)[1])
+          PY
+          for rule in *.nft; do sudo unshare -n nft -c -f "$rule"; done
       - name: Run host tests
         if: success() || failure()
         run: |
