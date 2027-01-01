@@ -17,3 +17,16 @@ assert(settings().profiles[h].registered);
 cfg.profiles[h].name = '<script>';
 assert(!valid_settings(cfg));
 print('UCI profile round trip OK\n');
+
+// DHCP-only LAN client, mock the side effects but use real UCI and plan files.
+writefile('/tmp/dhcp.leases','0 02:00:00:00:00:01 192.168.2.9 Test *\n0 02:00:00:00:00:02 192.168.2.10 Guest *\n');
+let snapshot = settings();
+assert(configure({action:'policy',data:'{"auto":false,"down":5000,"up":2000,"mode":"shared"}'}).ok);
+assert(index(readfile(PLAN),'192.168.2.10 02:00:00:00:00:02 5000 2000 1 0') >= 0);
+assert(configure({action:'policy',data:'{"auto":true,"down":5000,"up":2000,"mode":"shared"}'}).ok);
+assert(settings().profiles['020000000002'].registered);
+assert(configure({action:'import',data:sprintf('%J',snapshot)}).ok);
+assert(!settings().profiles['020000000002']);
+assert(!configure({action:'import',data:'{"schema":99}'}).ok);
+assert(settings().profiles[h].registered);
+print('Policy reconciliation, automatic registration and settings import OK\n');
