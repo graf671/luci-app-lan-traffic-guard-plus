@@ -268,7 +268,7 @@ msgid "Effective limit"
 msgstr "Действующий лимит"
 
 msgid "Zero removes the personal limit. Guest rules still apply."
-msgstr "Ноль снимает личное ограничение. Для гостей сохраняются правила группы."
+msgstr "Ноль или пустое поле снимает личное ограничение. Для гостей сохраняются правила группы."
 
 msgid "Set individual limits in the guest row. Shared limits always apply to the entire group."
 msgstr "Личный лимит задаётся в строке гостя. В режиме «На всех гостей» он действует внутри общего лимита. В режиме «Каждому отдельно» он заменяет стандартный."
