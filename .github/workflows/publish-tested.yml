@@ -1,0 +1,72 @@
+name: Publish tested 1.2.0-r2
+on:
+  push:
+    branches: ['publish/v1.2.0-r2']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    if: github.repository == 'graf671/luci-app-lan-traffic-guard-plus'
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE: 9ea7691fe211f885938dada840014478aa592336
+      TESTED: b0b44d8e69f612a9dde03827379f737340f480ba
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9ea7691fe211f885938dada840014478aa592336
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the tested source and the exact GitHub Actions artifact
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$TESTED"
+          git diff --exit-code "$TESTED" HEAD -- . ':!README.md' ':!install.sh'
+          grep -Fx VERSION=1.2.0-r2 install.sh
+          python3 -m unittest discover -s tests -p test_install.py
+          test "$(gh api repos/$GH_REPO/actions/runs/53243857180 --jq '.head_sha + ":" + .conclusion')" = "$TESTED:success"
+          gh api repos/$GH_REPO/actions/artifacts/18442244976/zip > packages.zip
+          echo '4b716968db9acdc1d5e52c147525e65bd9e8646e5a4dbf11c01d38299bf27895  packages.zip' | sha256sum -c -
+          unzip -q packages.zip -d dist
+          cd dist
+          test -s luci-app-lan-traffic-guard-1.2.0-r2.apk
+          test -s luci-app-lan-traffic-guard_1.2.0-2_all.ipk
+          test "$(ls -A | wc -l)" -eq 4
+          sha256sum -c SHA256SUMS SHA256SUMS.apk
+      - name: Publish stable packages and verify public downloads
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'NOTES'
+          ## LAN Traffic Guard Plus 1.2.0-r2
+
+          - Ручная и автоматическая регистрация устройств по MAC, имена, значки и фильтры.
+          - Общая скорость для гостей или отдельный лимит каждому. Личный лимит действует внутри общего.
+          - Раздельная настройка загрузки и отдачи. Можно оставить одно из полей пустым.
+          - Время подключения и последняя активность, фильтрация соседей WAN.
+          - Экспорт и импорт профилей, лимитов, блокировок и настроек гостей в JSON.
+
+          **После обновления** зарегистрируйте свои устройства перед включением гостевых правил. По умолчанию регистрация ручная, гостевые ограничения отключены. Обнаружение клиентов и ограничение загрузки требуют IPv4.
+
+          ### Установка и обновление
+
+          Для OpenWrt 25.12 используйте APK. Для систем с opkg выберите IPK. Установщик проверяет SHA256, делает резервную копию настроек и устанавливает недостающие зависимости.
+
+          ```sh
+          wget -O /tmp/ltg-install.sh https://raw.githubusercontent.com/graf671/luci-app-lan-traffic-guard-plus/v1.2.0-r2/install.sh && sh /tmp/ltg-install.sh
+          ```
+
+          Обновите LuCI с помощью Ctrl+F5.
+
+          [Проверенная сборка GitHub Actions](https://github.com/graf671/luci-app-lan-traffic-guard-plus/actions/runs/53243857180) · [Оригинальный проект kzolotarev95](https://github.com/kzolotarev95/luci-app-lan-traffic-guard) · GPL-2.0-or-later
+          NOTES
+          gh release create v1.2.0-r2 --target "$SOURCE" --title 'LAN Traffic Guard Plus 1.2.0-r2' --notes-file notes.md --latest dist/*
+          mkdir public
+          cd public
+          for f in ../dist/*; do
+            curl -fsSL --retry 5 --retry-all-errors --max-time 60 "https://github.com/$GH_REPO/releases/download/v1.2.0-r2/${f##*/}" -o "${f##*/}"
+            cmp "$f" "${f##*/}"
+          done
+          sha256sum -c SHA256SUMS SHA256SUMS.apk
