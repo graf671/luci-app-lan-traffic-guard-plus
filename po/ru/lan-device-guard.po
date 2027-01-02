@@ -200,8 +200,6 @@ msgstr "Отдача (Мбит/с)"
 msgid "Download (Mbit/s)"
 msgstr "Загрузка (Мбит/с)"
 
-msgid "Zero means unlimited. Guest policy takes priority."
-msgstr "0 — без ограничений. Для гостей приоритет имеют общие настройки."
 
 msgid "Manual"
 msgstr "Вручную"
@@ -262,3 +260,15 @@ msgstr "Зарегистрированные"
 
 msgid "Guests"
 msgstr "Гости"
+
+msgid "Personal limit"
+msgstr "Личный лимит"
+
+msgid "Effective limit"
+msgstr "Действующий лимит"
+
+msgid "Zero removes the personal limit. Guest rules still apply."
+msgstr "Ноль снимает личное ограничение. Для гостей сохраняются правила группы."
+
+msgid "Set individual limits in the guest row. Shared limits always apply to the entire group."
+msgstr "Личный лимит задаётся в строке гостя. В режиме «На всех гостей» он действует внутри общего лимита. В режиме «Каждому отдельно» он заменяет стандартный."

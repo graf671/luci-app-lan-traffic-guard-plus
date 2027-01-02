@@ -374,13 +374,22 @@ function put_profile(u, h, p) {
 	u.set(CONFIG, id, 'up', '' + p.up);
 }
 
+function guest_rate(personal, fallback, shared) {
+	if (!personal) return fallback;
+	return shared && fallback && fallback < personal ? fallback : personal;
+}
+
 function effective(cfg, h) {
 	let p = cfg.profiles[h], g = cfg.policy;
 	let guest = !p?.registered && g.mode != 'off';
+	let shared = guest && g.mode == 'shared';
+	let down = cfg.limits[h]?.rate || 0, up = p?.up || 0;
 	return {
-		down: guest ? g.down : (cfg.limits[h]?.rate || 0),
-		up: guest ? g.up : (p?.up || 0),
-		shared: guest && g.mode == 'shared',
+		down: guest ? guest_rate(down, g.down, shared) : down,
+		up: guest ? guest_rate(up, g.up, shared) : up,
+		group_down: shared ? g.down : 0,
+		group_up: shared ? g.up : 0,
+		shared: shared,
 		deny: guest && g.mode == 'deny',
 		guest: guest
 	};
@@ -401,7 +410,7 @@ function reconcile(force) {
 		}
 		let e = effective(cfg, h);
 		if (e.down || e.up || e.deny)
-			push(lines, join(' ', [c.ip, mac_colon(h), e.down, e.up, e.shared ? 1 : 0, e.deny ? 1 : 0]));
+			push(lines, join(' ', [c.ip, mac_colon(h), e.down, e.up, e.group_down, e.group_up, e.deny ? 1 : 0]));
 	}
 	if (dirty && !u.commit(CONFIG)) return { rc: 5, out: 'UCI commit failed' };
 	let plan = length(lines) ? join('\n', lines) + '\n' : '';

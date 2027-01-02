@@ -31,6 +31,21 @@ function field(label, el) {
 function rateInput(n) {
 	return E('input',{type:'number',min:'0',max:'1000',step:'0.001',list:'ltg-presets',value:String((n || 0)/1000),required:'required'});
 }
+// Use the same kbit/s presets as the table. Custom inputs are in Mbit/s.
+function ratePicker(value, label) {
+	var input=rateInput(value), rates=RATES.slice();
+	if (rates.indexOf(value)<0) rates.push(value);
+	var opts=rates.map(function(n){return E('option',{value:String(n)},formatRate(n));});
+	opts.push(E('option',{value:'custom'},_('Custom rate')));
+	var select=E('select',{'class':'cbi-input-select','aria-label':label,change:function(ev){
+		input.hidden=ev.target.value!=='custom';
+		if (input.hidden) input.value=String(Number(ev.target.value)/1000);
+		else input.focus();
+	}},opts);
+	select.value=String(value);
+	input.hidden=true;
+	return {node:field(label,E('div',{style:'display:grid;gap:6px'},[select,input])),input:input};
+}
 function rateNumber(el) {
 	if (!el.reportValidity()) return null;
 	return Math.round(Number(el.value)*1000);
@@ -285,10 +300,10 @@ return view.extend({
 		var icon=choice({auto:_('Automatic'),phone:'📱 '+_('Phone'),pc:'💻 '+_('Computer'),tv:'📺 TV',
 			router:'📡 '+_('Router'),tablet:'📲 '+_('Tablet'),iot:'💡 IoT',game:'🎮 '+_('Console')},p.icon||'auto');
 		var reg=choice({yes:_('Registered'),no:_('Guest')},p.registered?'yes':'no');
-		var up=rateInput(p.up);
+		var up=ratePicker(p.up||0,_('Upload (Mbit/s)'));
 		dialog(c.mac, [field(_('Registration'),reg),field(_('Device name'),name),field(_('Icon'),icon),
-			field(_('Upload (Mbit/s)'),up),E('small',{},_('Zero means unlimited. Guest policy takes priority.'))],function(){
-			var rate=rateNumber(up);
+			up.node,E('small',{},_('Zero removes the personal limit. Guest rules still apply.'))],function(){
+			var rate=rateNumber(up.input);
 			if (rate===null) return;
 			return self.configure('profile',c.mac,{registered:reg.value==='yes',icon:icon.value,name:name.value.trim(),up:rate});
 		});
@@ -300,11 +315,11 @@ return view.extend({
 			var p=cfg.policy;
 			var auto=choice({manual:_('Manual'),auto:_('Automatic')},p.auto?'auto':'manual');
 			var mode=choice({off:_('Disabled'),each:_('Per guest'),shared:_('Shared by all guests'),deny:_('Block Internet')},p.mode);
-			var down=rateInput(p.down), up=rateInput(p.up);
+			var down=ratePicker(p.down||0,_('Download (Mbit/s)')), up=ratePicker(p.up||0,_('Upload (Mbit/s)'));
 			dialog(_('Guest policy'),[field(_('Registration'),auto),E('small',{},_('Automatic registration trusts all detected devices without a saved profile.')),
-				field(_('Guest policy'),mode),field(_('Download (Mbit/s)'),down),field(_('Upload (Mbit/s)'),up),
-				E('small',{},_('Zero means unlimited. Guest policy takes priority.'))],function(){
-				var d=rateNumber(down),u=rateNumber(up);
+				field(_('Guest policy'),mode),down.node,up.node,
+				E('small',{},_('Set individual limits in the guest row. Shared limits always apply to the entire group.'))],function(){
+				var d=rateNumber(down.input),u=rateNumber(up.input);
 				if (d===null || u===null) return;
 				if (mode.value==='deny' && !window.confirm(_('Block Internet for all guests?'))) return;
 				return self.configure('policy','',{auto:auto.value==='auto',mode:mode.value,down:d,up:u});
@@ -383,7 +398,7 @@ return view.extend({
 		return E('div', { id:'ltg', 'class': dark ? 'ltg-dark' : '' }, [
 			this.style,
 			E('div', { 'class':'ltg-top' }, [
-				E('div', { 'class':'ltg-title', role:'heading', 'aria-level':'2' }, _('LAN Device Guard') + ' · 1.2.0-r1'),
+				E('div', { 'class':'ltg-title', role:'heading', 'aria-level':'2' }, _('LAN Device Guard') + ' · 1.2.0-r2'),
 				E('a', { 'class':'ltg-donate', href:'https://donate.zks95.ugnss.ru/donate', target:'_blank', rel:'noopener noreferrer', title:_('Support original author') }, '♡ ' + _('Thank you') + ' · ' + _('Support original author') + ' ↗')
 			]),
 			stats, this.toolbar(),
@@ -650,11 +665,15 @@ return view.extend({
 			});
 		});
 		var e=client.effective||{};
-		if (e.guest) return E('div',{},[E('strong',{},e.deny?_('Block Internet'):e.shared?_('Shared by all guests'):_('Per guest')),
-			E('small',{},e.deny?'':'↓ '+formatRate(e.down)+' · ↑ '+formatRate(e.up))]);
-		return E('div', { 'class': 'lan-guard-rate' }, [ select, apply, E('div',{},custom),
-			E('small',{},'↑ '+formatRate(e.up)),
-			E('strong', { 'style': 'grid-column:1/-1' }, _('Configured limit') + ': ' + formatRate(exactRate(client.limit))) ]);
+		if (e.deny) return E('strong',{},_('Block Internet'));
+		var parts=[select,apply,E('div',{},custom),
+			E('small',{},'↑ '+formatRate((client.profile||{}).up)),
+			E('strong',{},(e.guest?_('Personal limit'):_('Configured limit'))+': '+formatRate(exactRate(client.limit)))];
+		if (e.guest) {
+			if (e.shared) parts.push(E('small',{},_('Shared by all guests')+' · ↓ '+formatRate(e.group_down)+' · ↑ '+formatRate(e.group_up)));
+			parts.push(E('strong',{},_('Effective limit')+' · ↓ '+formatRate(e.down)+' · ↑ '+formatRate(e.up)));
+		}
+		return E('div',{'class':'lan-guard-rate'},parts);
 	},
 
 	selectValue: function(client) {

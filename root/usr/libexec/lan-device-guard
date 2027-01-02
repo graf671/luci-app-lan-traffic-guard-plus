@@ -311,13 +311,13 @@ uninstall() {
 # The RPC backend supplies one validated row per LAN client. A shared
 # download class and a single nft byte bucket are used for the group.
 policy() {
-	local ip mac down up shared deny cls group='' groupmac='' groupup=0 err
+	local ip mac down up pooldown poolup deny cls group='' groupmac='' groupup=0 err
 	IFACE=$(lan_iface) || fail 1 'LAN unavailable'
 	case "$IFACE" in ''|*[!a-zA-Z0-9_.:-]*) fail 1 'Bad interface' ;; esac
 	batch=$(mktemp /tmp/ltg-nft.XXXXXX) || exit 5
 	trap 'rm -f "$batch"' EXIT
 	printf '%s\n' 'add table inet ltg_guests' 'delete table inet ltg_guests' > "$batch"
-	if grep -q ' [1-9][0-9]* [01] [01]$\| 1$' /tmp/ltg-plan; then
+	if awk '$4 || $6 || $7 { found=1 } END { exit !found }' /tmp/ltg-plan; then
 		{
 			echo 'add table inet ltg_guests'
 			echo 'add chain inet ltg_guests ingress { type filter hook prerouting priority -183; policy accept; }'
@@ -327,21 +327,21 @@ policy() {
 	fi
 	teardown
 	LIMIT_COUNT=0
-	while read -r ip mac down up shared deny; do
+	while read -r ip mac down up pooldown poolup deny; do
 		case "$mac" in ''|*[!0-9a-f:]*) continue;; esac
 		case "$ip" in ''|*[!0-9.]*) continue;; esac
-		case "$down$up$shared$deny" in *[!0-9]*) exit 5;; esac
+		case "$down$up$pooldown$poolup$deny" in *[!0-9]*) exit 5;; esac
 		if [ "$deny" = 1 ]; then
 			printf 'add rule inet ltg_guests ingress iifname "%s" ether saddr %s counter drop\n' "$IFACE" "$mac" >> "$batch"
 			continue
 		fi
-		if [ "$up" -gt 0 ]; then
-			if [ "$shared" = 1 ]; then
-				groupmac="${groupmac:+$groupmac, }$mac"
-				groupup=$up
-			else
-				printf 'add rule inet ltg_guests ingress iifname "%s" ether saddr %s limit rate over %s bytes/second burst 16 kbytes counter drop\n' "$IFACE" "$mac" "$((up * 125))" >> "$batch"
-			fi
+		if [ "$poolup" -gt 0 ]; then
+			groupmac="${groupmac:+$groupmac, }$mac"
+			groupup=$poolup
+		fi
+		# Reject excess from a single guest before consuming the group bucket.
+		if [ "$up" -gt 0 ] && [ "$up" != "$poolup" ]; then
+			printf 'add rule inet ltg_guests ingress iifname "%s" ether saddr %s limit rate over %s bytes/second burst 16 kbytes counter drop\n' "$IFACE" "$mac" "$((up * 125))" >> "$batch"
 		fi
 		[ "$down" -gt 0 ] || continue
 		if [ "$LIMIT_COUNT" = 0 ]; then
@@ -350,12 +350,17 @@ policy() {
 			tc class add dev "$IFACE" parent 1: classid 1:1 htb rate "$ROOT_RATE" || exit 5
 			tc class add dev "$IFACE" parent 1:1 classid 1:2 htb rate "$ROOT_RATE" || exit 5
 		fi
-		if [ "$shared" = 1 ] && [ -n "$group" ]; then
-			cls=$group
-		else
+		if [ "$pooldown" -gt 0 ] && [ -z "$group" ]; then
 			LIMIT_COUNT=$((LIMIT_COUNT+1))
-			cls=$((LIMIT_COUNT+2))
-			[ "$shared" = 0 ] || group=$cls
+			group=$((LIMIT_COUNT+2))
+			tc class add dev "$IFACE" parent 1:1 classid "1:$group" htb rate "${pooldown}kbit" ceil "${pooldown}kbit" || exit 5
+		fi
+		LIMIT_COUNT=$((LIMIT_COUNT+1))
+		cls=$((LIMIT_COUNT+2))
+		if [ "$pooldown" -gt 0 ]; then
+			# All guests borrow from one parent up to their individual ceiling.
+			tc class add dev "$IFACE" parent "1:$group" classid "1:$cls" htb rate 1kbit ceil "${down}kbit" || exit 5
+		else
 			tc class add dev "$IFACE" parent 1:1 classid "1:$cls" htb rate "${down}kbit" ceil "${down}kbit" || exit 5
 		fi
 		err=$(tc filter add dev "$IFACE" parent 1: protocol ip prio 1 u32 match ip dst "$ip/32" flowid "1:$cls" 2>&1) || classify_filter_err "$err" "$ip"

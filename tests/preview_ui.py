@@ -13,7 +13,12 @@ with sync_playwright() as pw:
   String.prototype.format=function(...a){return this.replace(/%[ds]/g,()=>a.shift())};
   function E(t,o,c){const e=document.createElement(t);for(const [k,v] of Object.entries(o||{})){if(typeof v==='function') e.addEventListener(k,v);else if(v!=null)e.setAttribute(k,v)} for(const n of [c].flat()) if(n!==undefined)e.append(n);return e}
   let clients=['Office Desktop','HONOR-90',null].map((hostname,i)=>({hostname,mac:'02:00:00:00:00:0'+i,ip:'192.168.2.'+(110+i),online:i!==2,online_since:1798228800-i*3600,online_approx:!i,blocked:i===2,limit:i===1?2048:0,rx_bytes:14534567,tx_bytes:343278}));
-  let v=new Function('view','E','_','dom','rpc','ui','poll','L',src)({extend:x=>x},E,x=>ru[x]||x,{content:(e,a)=>e.replaceChildren(...a)},{declare:()=>()=>Promise.resolve(clients)},{createHandlerFn:(v,k)=>()=>v[k]()},{add:()=>{}},{hasViewPermission:()=>true});
+  clients[0].effective={guest:true,shared:true,group_down:5000,group_up:2000,down:5000,up:2000};
+  const policy={auto:false,mode:'shared',down:5000,up:2000};
+  let v=new Function('view','E','_','dom','rpc','ui','poll','L',src)({extend:x=>x},E,x=>ru[x]||x,{content:(e,a)=>e.replaceChildren(...a)},{declare:({method})=>(...args)=>{
+    if(method==='configure'){window.saved=JSON.parse(args[2]);return Promise.resolve({ok:true})}
+    return Promise.resolve(method==='settings'?{policy}:clients)
+  }},{showModal:(title,nodes)=>{const modal=E('section',{id:'modal'},nodes);document.body.append(modal)},hideModal:()=>document.querySelector('#modal').remove(),createHandlerFn:(v,k)=>()=>v[k]()},{add:()=>{}},{hasViewPermission:()=>true});
   document.querySelector('main').append(v.render([clients,{}]),v.addFooter())
   }""",[js,ru])
   print(width,p.evaluate('document.documentElement.scrollWidth'),p.evaluate("Array.from(document.querySelectorAll('#ltg *')).filter(x=>x.clientWidth&&x.scrollWidth>x.clientWidth+2).map(x=>x.tagName+x.className)"))
@@ -28,4 +33,14 @@ with sync_playwright() as pw:
    assert apply and block
    assert (apply['x']+apply['width'] <= block['x'] or
            apply['y']+apply['height'] <= block['y']), (width,apply,block)
+  p.get_by_role('button',name='Настройки гостей',exact=True).click(timeout=4000)
+  picks=p.locator('#modal select.cbi-input-select')
+  picks.first.wait_for(timeout=4000)
+  assert picks.count()==2 and picks.first.input_value()=='5000'
+  picks.first.select_option('10000')
+  picks.last.select_option('custom')
+  p.locator('#modal input:visible').fill('1.25')
+  p.locator('#modal button').last.click()
+  p.wait_for_function('window.saved !== undefined',timeout=4000)
+  assert p.evaluate('window.saved')==dict(auto=False,mode='shared',down=10000,up=1250)
  b.close()

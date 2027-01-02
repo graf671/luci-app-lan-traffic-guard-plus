@@ -544,9 +544,9 @@ test('dashboard tracks online, limited and blocked counts separately', async fun
 	assert.deepEqual(counts(), ['2','1','1','1']);
 });
 
-test('guest policy overrides personal limit and displays activity',function(){
-	var b=buildView(), c={mac:'00:11:22:33:44:55',online:true,duration:3661,last_seen:1700000000,
-		limit:20000,effective:{guest:true,shared:true,down:5000,up:2000},profile:{name:'Kitchen',icon:'tv'}};
+test('guest can use all personal presets under a group cap',function(){
+	var b=buildView(), c={mac:'00:11:22:33:44:55',ip:'192.168.2.50',online:true,duration:3661,last_seen:1700000000,
+		limit:20000,effective:{guest:true,shared:true,group_down:5000,group_up:2000,down:5000,up:2000},profile:{name:'Kitchen',icon:'tv'}};
 	b.view.render([[c],{}]);
 	var tr=b.view.rows[c.mac].tr;
 	assert.match(tr.textContent,/📺 Kitchen/);
@@ -554,5 +554,11 @@ test('guest policy overrides personal limit and displays activity',function(){
 	assert.match(tr.textContent,/↓ 5 Mbit\/s · ↑ 2 Mbit\/s/);
 	assert.match(tr.textContent,/1:01:01/);
 	assert.match(tr.textContent,/Last seen/);
-	assert.equal(getControlsForRow(tr),null);
+	var controls=getControlsForRow(tr);
+	assert.equal(controls.select.children.length,RATES.length);
+	assert.equal(controls.select.value,'20000');
+	controls.select.value='1000';
+	controls.select.fire('change');
+	controls.apply.click();
+	assert.deepEqual(b.state.setLimitCalls,[[c.mac,'192.168.2.50',1000]]);
 });
