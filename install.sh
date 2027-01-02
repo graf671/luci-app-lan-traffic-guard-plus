@@ -9,7 +9,7 @@ case "$#:${1-}" in
 esac
 [ -f /etc/openwrt_release ] || die "Требуется OpenWrt"
 command -v sha256sum >/dev/null || die "Нужна команда sha256sum"
-VERSION=1.1.0-r6
+VERSION=1.2.0-r2
 if command -v apk >/dev/null 2>&1; then
     PM=apk
     PKG=luci-app-lan-traffic-guard-${VERSION}.apk
